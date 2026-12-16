@@ -1,0 +1,172 @@
+using System;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Interop;
+using System.Windows.Media.Effects;
+using System.Runtime.InteropServices;
+using Screen = System.Windows.Forms.Screen;
+
+namespace Lyricify
+{
+    public class Settings
+    {
+        public int Mode = 1, Position = 7, Display, Size = 36, Opacity = 45, Offset, Palette = 1, Inset = 65;
+        public bool Adaptive, Bold = true, Shadow = true;
+        public string Typeface = "Segoe UI", ClientId = "";
+        public static readonly string[] Colors = {"#FFFFFF","#D2BCFF","#80E9FB","#8FF5C1","#FFDA8B","#FF9EBA"};
+    }
+
+    internal static class Native
+    {
+        [DllImport("user32.dll")] internal static extern bool RegisterHotKey(IntPtr h,int id,uint mod,uint key);
+        [DllImport("user32.dll")] internal static extern bool UnregisterHotKey(IntPtr h,int id);
+        [DllImport("user32.dll")] internal static extern int GetWindowLong(IntPtr h,int key);
+        [DllImport("user32.dll")] internal static extern int SetWindowLong(IntPtr h,int key,int value);
+        [DllImport("user32.dll")] internal static extern bool SetWindowPos(IntPtr h,IntPtr after,int x,int y,int w,int height,uint flags);
+        [DllImport("dwmapi.dll")] internal static extern int DwmSetWindowAttribute(IntPtr h,int key,ref int value,int size);
+        [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
+        [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
+        [DllImport("gdi32.dll")] static extern uint GetPixel(IntPtr dc,int x,int y);
+
+        // Read sparse color values outside the central HUD area. Only an RGB average survives.
+        internal static Color? Sample(Screen display)
+        {
+            var box = display.Bounds;
+            IntPtr dc = GetDC(IntPtr.Zero);
+            if (dc == IntPtr.Zero) return null;
+            try
+            {
+                double r=0,g=0,b=0,sum=0;
+                foreach(int x in new[]{17,39,61,83})
+                foreach(int y in new[]{28,50,72})
+                {
+                    uint pixel = GetPixel(dc,box.X+box.Width*x/100,box.Y+box.Height*y/100);
+                    if (pixel == 0xffffffff) continue;
+                    int a=(int)(pixel&255),d=(int)((pixel>>8)&255),e=(int)((pixel>>16)&255);
+                    double w = 10+Math.Max(a,Math.Max(d,e))-Math.Min(a,Math.Min(d,e));
+                    r+=a*w; g+=d*w; b+=e*w; sum+=w;
+                }
+                if(sum==0) return null;
+                return Tint(r/sum,g/sum,b/sum);
+            }
+            finally { ReleaseDC(IntPtr.Zero,dc); }
+        }
+
+        internal static Color Tint(double r,double g,double b)
+        {
+            double max=Math.Max(r,Math.Max(g,b)),min=Math.Min(r,Math.Min(g,b));
+            double scale=99/Math.Max(45,max-min);
+            return Color.FromRgb((byte)(255-(max-r)*scale),(byte)(255-(max-g)*scale),(byte)(255-(max-b)*scale));
+        }
+    }
+
+    internal sealed class Caption : Border
+    {
+        readonly TextBlock above = Label(), active = Label(), below = Label();
+        readonly Border progress = new Border { Height=4, CornerRadius=new CornerRadius(2),HorizontalAlignment=HorizontalAlignment.Left };
+        readonly Border rail;
+        readonly StackPanel content = new StackPanel();
+        readonly DropShadowEffect shadow = new DropShadowEffect { BlurRadius=7, ShadowDepth=2,Opacity=.98,Color=Colors.Black };
+        static TextBlock Label()
+        {
+            return new TextBlock { TextAlignment=TextAlignment.Center,Foreground=Brushes.White,
+                TextTrimming=TextTrimming.CharacterEllipsis,TextWrapping=TextWrapping.Wrap };
+        }
+
+        public Caption()
+        {
+            CornerRadius=new CornerRadius(16);
+            Padding=new Thickness(24,15,24,16);
+            rail=new Border { Width=300, Height=4, CornerRadius=new CornerRadius(2), Margin=new Thickness(0,12,0,0),
+                Background=new SolidColorBrush(Color.FromArgb(70,255,255,255)), Child=progress };
+            content.Children.Add(above);
+            content.Children.Add(active);
+            content.Children.Add(below);
+            content.Children.Add(rail);
+            Child=content;
+        }
+
+        public void StyleText(Settings s, Brush color)
+        {
+            Background=new SolidColorBrush(Color.FromArgb((byte)(s.Opacity*2.55),9,9,22));
+            content.Effect=s.Shadow ? shadow : null;
+            active.FontSize=s.Size;
+            active.FontFamily=new FontFamily(s.Typeface);
+            active.FontWeight=s.Bold?FontWeights.Bold:FontWeights.Normal;
+            active.MaxHeight=s.Size*4.4;
+            active.Foreground=progress.Background=color;
+            above.FontSize=below.FontSize=Math.Max(16,s.Size*.57);
+            above.Opacity=.72; below.Opacity=.85;
+            above.MaxHeight=below.MaxHeight=s.Size*1.65;
+            above.Margin=new Thickness(0,0,0,6);
+            below.Margin=new Thickness(0,6,0,0);
+            above.FontFamily=below.FontFamily=active.FontFamily;
+        }
+
+        public void Update(Settings s,Lyrics lyrics,Timeline clock,string title,string artist,bool spotify)
+        {
+            bool player = s.Mode==2 || lyrics==null;
+            long t=clock.Now;
+            if(player)
+            {
+                above.Text=spotify?"SPOTIFY":"LOCAL PREVIEW";
+                active.Text=title;
+                below.Text=artist;
+                progress.Width = 300.0*t/Math.Max(1,clock.Duration);
+            }
+            else
+            {
+                int i=lyrics.At(t+s.Offset);
+                above.Text=s.Mode==1?lyrics.Line(i-1):"";
+                active.Text=lyrics.Line(i);
+                below.Text=s.Mode==1?lyrics.Line(i+1):"";
+                if(active.Text.Length==0) active.Text="•  •  •";
+            }
+            above.Visibility=below.Visibility=player||s.Mode==1?Visibility.Visible:Visibility.Collapsed;
+            rail.Visibility=player?Visibility.Visible:Visibility.Collapsed;
+        }
+    }
+
+    internal sealed class Overlay : Window
+    {
+        public readonly Caption Text = new Caption();
+        public Overlay()
+        {
+            WindowStyle=WindowStyle.None;
+            AllowsTransparency=true;
+            Topmost=true;
+            ShowInTaskbar=false;
+            ShowActivated=false;
+            Focusable=false;
+            IsHitTestVisible=false;
+            Background=Brushes.Transparent;
+            Content=Text;
+            Width=1; Height=1;
+            SourceInitialized += delegate {
+                var hwnd=new WindowInteropHelper(this).Handle;
+                const int extended=-20, transparent=0x20, noActivate=0x08000000, tool=0x80;
+                Native.SetWindowLong(hwnd,extended,Native.GetWindowLong(hwnd,extended)|transparent|noActivate|tool);
+            };
+        }
+
+        public void Place(Settings s, Screen display)
+        {
+            var b=display.Bounds;
+            var h=new WindowInteropHelper(this).Handle;
+            var scale=PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice.M11;
+            double w=b.Width/scale, height=b.Height/scale;
+            // Limit the transparent window to the caption's footprint.
+            double width=Math.Min(920,w*.78), maxHeight=Math.Min(height*.72, s.Size*9+80);
+            int ww=(int)(width*scale), hh=(int)(maxHeight*scale);
+            int pad=(int)(Math.Min(s.Inset, Math.Min((w-width)/2,(height-maxHeight)/2))*scale);
+            int col=s.Position%3, row=s.Position/3;
+            int x=col==0?pad:col==2?b.Width-ww-pad:(b.Width-ww)/2;
+            int y=row==0?pad:row==2?b.Height-hh-pad:(b.Height-hh)/2;
+            Text.HorizontalAlignment=(HorizontalAlignment)col;
+            Text.VerticalAlignment=(VerticalAlignment)row;
+            Text.MaxWidth=width;
+            Native.SetWindowPos(h,new IntPtr(-1),b.Left+x,b.Top+y,ww,hh,0x0010);
+        }
+    }
+}
