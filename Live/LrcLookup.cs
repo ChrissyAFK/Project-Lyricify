@@ -34,7 +34,7 @@ namespace Lyricify
 
         static string Key(string s)
         {
-            return Regex.Replace((s??"").Normalize().ToLowerInvariant(),@"[^\p{L}\p{N}]","");
+            return Regex.Replace((s??"").Normalize(System.Text.NormalizationForm.FormKC).ToLowerInvariant(),@"[^\p{L}\p{N}]","");
         }
         static string Primary(string artist)
         {

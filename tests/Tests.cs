@@ -128,10 +128,71 @@ namespace Lyricify
             Check(Lettering.Animate(settings,65).Y<0 && Lettering.Animate(settings,320).Y==0,"Bounce");
         }
 
+        static void TestScripts(Studio studio,string folder)
+        {
+            Check(EastAsian.Detect("夏の終わり")==Script.Japanese,"Japanese kana");
+            Check(EastAsian.Detect("夜风穿过城市")==Script.Simplified,"Simplified detection");
+            Check(EastAsian.Detect("燈光閃爍")==Script.Traditional,"Traditional detection");
+            var jp=new Lyrics("[00:00]きょう、空へ！\n[00:04]東京");
+            Check(jp.Lines[1].Script==Script.Japanese,"Shared kanji use context");
+            Check(jp.Lines[0].Words.Select(w=>w.Text).SequenceEqual(new[]{"きょ","う、","空","へ！"}),"Joined kana and punctuation");
+            var zh=new Lyrics("[00:00]「今夜」一起走，OK！\n[00:04]繁體中文");
+            Check(zh.Lines[0].Words.Select(w=>w.Text).SequenceEqual(new[]{"「今","夜」","一","起","走，","OK！"}),"Chinese and English");
+            Check(zh.Lines[0].Words.All(w=>!w.Space),"No invented spaces");
+            long mark;
+            var timed=new Lyrics("[00:00]<00:00.00>明天<00:01.25>出发");
+            Check(timed.Lines[0].Words.Length==2 && timed.Lines[0].WordAt(1250,4200,out mark)==1,"Respect phrase timestamps");
+            Check(EastAsian.Split("は\u3099𠮷野").Count()==3,"Combining marks and supplementary Han");
+            var saved=Studio.TimedText(new[]{"夜","空","Blue"},new List<long>{0,200,500},new HashSet<int>{0},new HashSet<int>{2});
+            Check(new Lyrics(saved).Line(0)=="夜空 Blue","Tap timing mixed script round trip");
+            var file=Path.Combine(folder,"Moonlight.lrc");
+            string[] samples={"夜风穿过城市","燈光照亮歸途","街を歩こう"};
+            int[] encodings={54936,950,932};
+            for(int n=0;n<3;n++)
+            {
+                var sample="[00:00]"+samples[n];
+                File.WriteAllText(file,sample,System.Text.Encoding.GetEncoding(encodings[n]));
+                Check(EastAsian.ReadFile(file,n+1)==sample,"Legacy regional file "+n);
+            }
+            File.WriteAllText(file,"[00:00]夜风穿过霓虹闪烁的城市\n[00:05]星明かりの街を歩こう\n[00:10]燈光照亮回家的路");
+            studio.LoadFile(file);
+            var seek=Find<Slider>(studio).First(x=>x.Width==458);
+            Find<Button>(studio).First(b=>b.ToolTip as string=="Pause preview").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            seek.Value=2570;
+            Click(studio,"Effects");Click(studio,"Karaoke");Click(studio,"Gradient");Click(studio,"Fonts");
+            Capture(studio,"chinese");
+            var panel=Find<WordPanel>(studio).First();
+            Check(panel.Children.Count==11 && panel.Current>=4,"Chinese character animation");
+            var drop=Find<ComboBox>(studio).Where(x=>x.Width==215).ToArray();
+            Check(drop.Length==3,"Regional font menus");
+            drop[0].SelectedIndex=2;
+            drop[1].SelectedIndex=2;
+            drop[2].SelectedIndex=3;
+            seek.Value=7280;
+            Capture(studio,"japanese");
+            Check(((TextBlock)panel.Children[0]).FontFamily.Source.Contains("Dela Gothic One"),"Japanese display override");
+            studio.Toggle();
+            var overlay=Application.Current.Windows.OfType<Overlay>().Single();
+            seek.Value=11900;
+            Capture(overlay,"traditional");
+            var words=Find<WordPanel>(overlay).Single();
+            Check(((TextBlock)words.Children[0]).FontFamily.Source.Contains("Iansui"),"Traditional overlay family");
+            Click(studio,"日本語");
+            Capture(overlay,"override");
+            Check(((TextBlock)words.Children[0]).FontFamily.Source.Contains("Dela Gothic One"),"Manual language preference");
+            Click(studio,"Auto");
+            studio.Toggle();
+            Click(studio,"Effects");Click(studio,"Line");Click(studio,"Solid");Click(studio,"Fonts");
+            seek.Value=2010;Capture(studio,"brush");
+            foreach(var menu in drop)menu.SelectedIndex=0;
+            Click(studio,"Lyrics");
+            File.Delete(file);
+        }
+
         static void TestEffects(Studio studio,string folder)
         {
             Console.WriteLine("Display fonts: "+string.Join(", ",Lettering.DisplayFonts));
-            Check(Lettering.DisplayFonts.Count()==8,"Font count");
+            Check(Lettering.DisplayFonts.Count()==15,"Font count");
             foreach(var face in Lettering.DisplayFonts)
             {
                 GlyphTypeface glyph;
@@ -208,6 +269,7 @@ namespace Lyricify
                 studio.Show();
                 studio.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{}));
                 Capture(studio,"preview");
+                TestScripts(studio,temp);
                 TestEffects(studio,temp);
                 Click(studio,"Placement");
                 Click(studio,"↖");

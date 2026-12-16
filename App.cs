@@ -133,6 +133,7 @@ namespace Lyricify
         void ApplyStyle(bool reposition=true)
         {
             RefreshEffects();
+            if(reposition)RefreshScriptSamples();
             Brush color=s.Adaptive && sample.HasValue?new SolidColorBrush(sample.Value):ColorOf(Settings.Colors[s.Palette]);
             for(int i=0;i<swatches.Length;i++)
             {
@@ -224,11 +225,11 @@ namespace Lyricify
             LoadFile(picker.FileName);
         }
 
-        static Lyrics Parse(string path,out string content)
+        Lyrics Parse(string path,out string content)
         {
             if(!string.Equals(Path.GetExtension(path),".lrc",StringComparison.OrdinalIgnoreCase)||new FileInfo(path).Length>1024*1024)
                 throw new FormatException("Choose an LRC file up to 1 MB.");
-            content=File.ReadAllText(path);
+            content=EastAsian.ReadFile(path,s.ScriptOverride);
             return new Lyrics(content);
         }
 

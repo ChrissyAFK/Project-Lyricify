@@ -215,13 +215,15 @@ namespace Lyricify
         {
             var stack=new StackPanel();
             var effects=EffectsPanel();
-            stack.Children.Add(Choices(new[]{"Lyrics","Effects","Placement"},0,i=>{
-                placing=i==2;
-                effects.Visibility=i==1?Visibility.Visible:Visibility.Collapsed;
+            var scripts=ScriptPanel();
+            stack.Children.Add(Choices(new[]{"Lyrics","Fonts","Effects","Placement"},0,i=>{
+                placing=i==3;
+                scripts.Visibility=i==1?Visibility.Visible:Visibility.Collapsed;
+                effects.Visibility=i==2?Visibility.Visible:Visibility.Collapsed;
                 lyricsTab.Visibility=i==0?Visibility.Visible:Visibility.Collapsed;
                 placementTab.Visibility=placing?Visibility.Visible:Visibility.Collapsed;
             }));
-            stack.Children.Add(lyricsTab); stack.Children.Add(effects); stack.Children.Add(placementTab);
+            stack.Children.Add(lyricsTab);stack.Children.Add(scripts);stack.Children.Add(effects);stack.Children.Add(placementTab);
             placementTab.Visibility=Visibility.Collapsed;
             lyricsTab.Children.Add(Pair(Label("Display mode",14,null,true),Label(""),43));
             lyricsTab.Children.Add(Choices(new[]{"Focus","Stack","Player"},s.Mode,i=>s.Mode=i));

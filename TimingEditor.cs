@@ -13,14 +13,14 @@ namespace Lyricify
 {
     internal partial class Studio
     {
-        internal static string TimedText(string[] words,List<long> times,HashSet<int> lineStarts=null)
+        internal static string TimedText(string[] words,List<long> times,HashSet<int> lineStarts=null,HashSet<int> spaces=null)
         {
             var text=new StringBuilder();
             for(int i=0;i<times.Count;i++)
             {
                 long t=times[i];
                 bool newLine=lineStarts==null || lineStarts.Contains(i);
-                if(i!=0)text.Append(newLine?"\n":" ");
+                if(i!=0)text.Append(newLine?"\n":spaces==null || spaces.Contains(i)?" ":"");
                 string stamp=string.Format("{0:00}:{1:00}.{2:000}",t/60000,t/1000%60,t%1000);
                 if(newLine)text.Append("["+stamp+"]");
                 if(lineStarts!=null)text.Append("<"+stamp+">");
@@ -39,7 +39,7 @@ namespace Lyricify
             var body=new DockPanel { Margin=new Thickness(26) };
             var top=new StackPanel();
             bool byWord=false;
-            HashSet<int> lineStarts=null;
+            HashSet<int> lineStarts=null,spaces=null;
             var wordToggle=Row(Label("Stamp each word   ",14,soft),Switch(false,v=>byWord=v));
             top.Children.Add(Pair(Label("Time lyrics",23,ink,true),wordToggle,38));
             var instructions=Label("Paste plain text, one line per cue. Blank lines are skipped.",14,soft);
@@ -83,11 +83,16 @@ namespace Lyricify
                 if(byWord)
                 {
                     lineStarts=new HashSet<int>();
+                    spaces=new HashSet<int>();
                     var tokens=new List<string>();
                     foreach(var line in lines)
                     {
                         lineStarts.Add(tokens.Count);
-                        tokens.AddRange(line.Split((char[])null,StringSplitOptions.RemoveEmptyEntries));
+                        foreach(var token in EastAsian.Split(line))
+                        {
+                            if(token.Space)spaces.Add(tokens.Count);
+                            tokens.Add(token.Text);
+                        }
                     }
                     words=tokens.ToArray();
                 }
@@ -131,7 +136,7 @@ namespace Lyricify
             if(!accepted || !valid())return;
             try
             {
-                var text=TimedText(words,times,lineStarts);
+                var text=TimedText(words,times,lineStarts,spaces);
                 UseLyrics(text,new Lyrics(text),"Timed lyrics");
             }
             catch(Exception e){status.Text=e.Message;}

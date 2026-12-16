@@ -12,6 +12,7 @@ namespace Lyricify
         public string Text;
         public Word[] Words;
         public bool Timed;
+        public Script Script;
 
         internal int WordAt(long ms,long end,out long start)
         {
@@ -50,7 +51,6 @@ namespace Lyricify
         static readonly Regex Stamp = new Regex(@"\[(\d{1,4}):([0-5]\d)(?:[.:](\d{1,3}))?\]");
         static readonly Regex Offset = new Regex(@"\[offset:\s*([+-]?\d{1,8})\]", RegexOptions.IgnoreCase);
         static readonly Regex WordTime = new Regex(@"<(\d{1,4}):([0-5]\d)(?:[.:](\d{1,3}))?>");
-        static readonly Regex Token = new Regex(@"\S+");
         public readonly Cue[] Lines;
 
         static long Millis(Match m)
@@ -74,11 +74,12 @@ namespace Lyricify
                 string part=raw.Substring(from,(mark==null?raw.Length:mark.Index)-from);
                 int index=pieces.Count;
                 double weight=0;
-                foreach(Match token in Token.Matches(part))
+                foreach(var token in EastAsian.Split(part,marks.Count>0))
                 {
-                    bool space=token.Index>0 || pendingSpace;
-                    pieces.Add(new Word {Text=token.Value,Space=space,Anchor=anchor,End=until,Fraction=weight});
-                    weight+=Math.Sqrt(Math.Min(16,token.Length));
+                    token.Space|=pendingSpace && pieces.Count==index;
+                    token.Anchor=anchor;token.End=until;token.Fraction=weight;
+                    pieces.Add(token);
+                    weight+=Math.Sqrt(Math.Min(16,token.Text.Length));
                 }
                 for(int k=index;k<pieces.Count;k++)pieces[k].Fraction/=weight;
                 if(part.Length>0)pendingSpace=char.IsWhiteSpace(part[part.Length-1]);
@@ -119,6 +120,11 @@ namespace Lyricify
                     if(lines.Length<=1)return lines.FirstOrDefault()??g.First();
                     return ParseCue(string.Join("  /  ",lines.Select(c=>c.Text)),g.Key,g.Key);
                 }).ToArray();
+            var context=EastAsian.Context(Lines);
+            if(context!=Script.Other)
+                foreach(var cue in Lines)
+                    if(cue.Script!=Script.Other && cue.Script!=Script.Japanese)
+                        cue.Script=EastAsian.Detect(cue.Text,context);
         }
 
         public int At(long ms)
@@ -134,6 +140,7 @@ namespace Lyricify
         }
 
         public string Line(int i) { return i >= 0 && i < Lines.Length ? Lines[i].Text : ""; }
+        public Script Language(int i) { return i>=0 && i<Lines.Length?Lines[i].Script:Script.Other; }
 
         public const string Demo = @"[00:00.00]The city fades behind us
 [00:05.00]We run into the afterglow

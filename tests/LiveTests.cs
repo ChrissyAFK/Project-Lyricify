@@ -132,6 +132,9 @@ namespace Lyricify
             Check(LrcLookup.Best(track,new[]{entry})==null,"live version");
             entry.trackName=track.Title;entry.syncedLyrics="No timing";
             Check(LrcLookup.Best(track,new[]{entry})==null,"unsynced lyrics");
+            var jp=new MediaTrack {Title="街の光Ａ",Artist="テスト",Duration=130000};
+            var jaEntry=new LrcLookup.Entry {trackName="街の光A",artistName="ﾃｽﾄ",duration=130,syncedLyrics="[00:00]街の光"};
+            Check(LrcLookup.Best(jp,new[]{jaEntry}).Lines[0].Script==Script.Japanese,"Half-width kana and full-width Latin metadata");
             var mock=new MockLookup {RateLimit=true};
             using(var api=new LrcLookup(mock))
             {

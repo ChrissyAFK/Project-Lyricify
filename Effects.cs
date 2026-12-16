@@ -26,6 +26,10 @@ namespace Lyricify
 
         void ValidateEffects()
         {
+            if(s.ScriptOverride<0 || s.ScriptOverride>3)s.ScriptOverride=0;
+            if(s.ScriptFonts==null || s.ScriptFonts.Length!=3)s.ScriptFonts=new int[3];
+            for(int i=0;i<3;i++)
+                if(s.ScriptFonts[i]<0 || s.ScriptFonts[i]>EastAsian.Faces[i].Length)s.ScriptFonts[i]=0;
             if(s.Stops==null || s.Stops.Length!=3 || s.Stops.Any(c=>!Regex.IsMatch(c??"",@"^#[0-9a-fA-F]{6}$")))
                 s.Stops=(string[])Palettes[0].Clone();
             if(s.Fill<0||s.Fill>2)s.Fill=0;
@@ -39,7 +43,8 @@ namespace Lyricify
         ComboBox FontMenu()
         {
             var menu=new ComboBox {Width=222,ToolTip="Display fonts first, then installed Windows fonts"};
-            var faces=Lettering.DisplayFonts.Concat(Fonts.SystemFontFamilies.Select(f=>f.Source).OrderBy(x=>x)).Distinct();
+            var faces=Lettering.DisplayFonts.Where(x=>!EastAsian.Faces.Any(group=>group.Contains(x)))
+                .Concat(Fonts.SystemFontFamilies.Select(f=>f.Source).OrderBy(x=>x)).Distinct();
             foreach(var name in faces)
             {
                 bool special=Lettering.IsDisplay(name);
@@ -59,6 +64,7 @@ namespace Lyricify
                 if(selected==null)return;
                 s.Typeface=(string)selected.Tag;
                 menu.FontFamily=Lettering.IsDisplay(s.Typeface)?Lettering.Family(s.Typeface):new FontFamily("Segoe UI");
+                RefreshScriptSamples();
                 Changed();
             };
             return menu;

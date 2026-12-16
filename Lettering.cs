@@ -75,13 +75,13 @@ namespace Lyricify
             public readonly ScaleTransform Zoom=new ScaleTransform();
             public readonly TranslateTransform Shift=new TranslateTransform();
             public readonly double Gap;
-            public Token(Word w,Settings s)
+            public Token(Word w,Settings s,FontFamily family,bool eastAsian)
             {
-                Gap=w.Space?s.Size*.33:0;
+                Gap=w.Space?s.Size*.33:eastAsian?s.Size*.055:0;
                 var transforms=new TransformGroup();
                 transforms.Children.Add(Zoom);transforms.Children.Add(Shift);
-                Label=new TextBlock {Text=w.Text,FontSize=s.Size,FontFamily=Lettering.Family(s.Typeface),
-                    FontWeight=s.Bold?FontWeights.Bold:FontWeights.Normal,TextTrimming=TextTrimming.CharacterEllipsis,
+                Label=new TextBlock {Text=w.Text,FontSize=s.Size,FontFamily=family,
+                    FontWeight=EastAsian.Weight(s,family),TextTrimming=TextTrimming.CharacterEllipsis,
                     RenderTransformOrigin=new Point(.5,.5),RenderTransform=transforms};
             }
         }
@@ -106,7 +106,8 @@ namespace Lyricify
             {
                 cue=next;style=s;paints=colors;
                 Children.Clear();rows.Clear();
-                tokens=cue.Words.Select(w=>new Token(w,s)).ToArray();
+                var face=EastAsian.Face(cue.Script,s);
+                tokens=cue.Words.Select(w=>new Token(w,s,face,cue.Script!=Script.Other)).ToArray();
                 foreach(var token in tokens)Children.Add(token.Label);
                 MaxHeight=s.Size*5.1;
                 ClipToBounds=true;
@@ -199,6 +200,7 @@ namespace Lyricify
                     bool animate=style.Delivery==0 || hot;
                     bool visible=style.Delivery==0 || style.Delivery==2 || (style.Delivery==1?i<=current:hot);
                     double alpha=style.Delivery==2 && !hot?(i<current?.69:.43):1;
+                    if(cue.Script!=Script.Other && alpha<1)alpha+=.13;
                     t.Label.Opacity=visible?alpha*(animate?frame.Opacity:1):0;
                     t.Zoom.ScaleX=t.Zoom.ScaleY=(hot?1+Extra:1)*(animate?frame.Scale:1);
                     t.Shift.X=hot?0:(i<current?-dx:dx);

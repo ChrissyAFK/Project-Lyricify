@@ -16,7 +16,21 @@ Up to 24 timed results stay in memory during the session. **Stop live lyrics** s
 
 Both editions share the controls. Try **Bungee** at 36 px with **Karaoke**, **Pop** and the first gradient. Your choices are saved separately in each edition.
 
-**Lyrics** lists eight display fonts first, followed by the installed Windows fonts. The bundled families are Anton, Black Ops One, Bungee, Caveat Brush, Cinzel Decorative, Lobster, Monoton and Rubik Glitch. Keep the adjacent `Fonts` folder when moving an executable. The fonts come from [Google Fonts](https://github.com/google/fonts/tree/main/ofl) with the original OFL license files. No Windows installation is needed.
+**Lyrics** lists eight display fonts first, followed by the installed Windows fonts. The main display families are Anton, Black Ops One, Bungee, Caveat Brush, Cinzel Decorative, Lobster, Monoton and Rubik Glitch. **Fonts** provides seven additional Chinese and Japanese typefaces. Keep the adjacent `Fonts` folder when moving an executable. The fonts come from [Google Fonts](https://github.com/google/fonts/tree/main/ofl) with the original OFL license files. No Windows installation is needed.
+
+### Chinese and Japanese
+
+Open **Fonts** in either edition to preview each script. **Auto** detects the script and pairs a regional face with your main font. Use a dropdown to save a specific choice. The language buttons override automatic selection for shared Han characters, which can be ambiguous in kanji-only or multilingual lyrics. This changes the typography without converting or translating the text.
+
+| Script | Font choices |
+| --- | --- |
+| 简体中文 | ZCOOL QingKe HuangYou, Ma Shan Zheng, Chocolate Classical Sans |
+| 繁體中文 | Chocolate Classical Sans, Iansui |
+| 日本語 | Zen Maru Gothic, Yuji Syuku, Dela Gothic One |
+
+For untimed words, karaoke and the timing editor step through Han characters and kana groups, keeping punctuation and small kana with adjacent characters. These estimated units can differ from dictionary words. Embedded LRC markers keep phrases together. For example, `[00:00]<00:00>星明かりの<00:02>街を歩こう` displays two timed phrases. Mixed English words retain their spaces.
+
+UTF-8 works automatically. If a legacy LRC file fails to decode, select **简体中文** for GB18030, **繁體中文** for Big5, or **日本語** for Shift-JIS before importing. You can return to Auto after loading it. Exports use UTF-8.
 
 **Effects** changes how the current line appears in Focus and Stack.
 
@@ -29,7 +43,7 @@ Both editions share the controls. Try **Bungee** at 36 px with **Karaoke**, **Po
 
 - Choose Pop, Rise, Fade, Bounce or Off. Animation time ranges from 100 to 800 ms. Word size ranges from 100% to 160% of the 18–84 px base size.
 - Solid uses the color on the Lyrics tab. Alternate cycles three colors across words. Gradient blends them horizontally, vertically or diagonally. Select a preset or click each of the three color buttons to edit it. Match screen color controls the middle color while enabled.
-- Enhanced LRC word markers drive playback when supplied. For ordinary LRC, Lyricify estimates pacing from the line duration and word lengths. This can drift from the vocals. For text with no spaces, add explicit markers between words. Very long cues over 180 words fall back to line display.
+- Enhanced LRC word markers drive playback when supplied. For ordinary LRC, Lyricify estimates pacing from the line duration and word lengths. This can drift from the vocals. Very long cues over 180 words fall back to line display.
 
 ## Original Spotify Web API edition
 

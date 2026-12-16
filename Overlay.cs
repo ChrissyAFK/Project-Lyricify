@@ -14,6 +14,8 @@ namespace Lyricify
         public int Mode = 1, Position = 7, Display, Size = 36, Opacity = 45, Offset, Palette = 1, Inset = 65;
         public bool Adaptive, Bold = true, Shadow = true;
         public string Typeface = "Segoe UI", ClientId = "";
+        public int ScriptOverride;
+        public int[] ScriptFonts = new int[3];
         public int Delivery, Motion, Fill, Direction, Emphasis=120, Transition=320;
         public string[] Stops = {"#65F2FF","#B89AFF","#FF92CB"};
         public static readonly string[] Colors = {"#FFFFFF","#D2BCFF","#80E9FB","#8FF5C1","#FFDA8B","#FF9EBA"};
@@ -70,7 +72,10 @@ namespace Lyricify
         readonly ScaleTransform zoom = new ScaleTransform();
         readonly TranslateTransform slide = new TranslateTransform();
         Brush[] paints;
-        bool styled;
+        bool styled,refreshFonts;
+        int lastIndex=-2;
+        Lyrics lastLyrics;
+        string lastTitle,lastArtist;
         readonly Border progress = new Border { Height=4, CornerRadius=new CornerRadius(2),HorizontalAlignment=HorizontalAlignment.Left };
         readonly Border rail;
         readonly StackPanel content = new StackPanel();
@@ -105,18 +110,15 @@ namespace Lyricify
             Background=new SolidColorBrush(Color.FromArgb((byte)(s.Opacity*2.55),9,9,22));
             content.Effect=s.Shadow ? shadow : null;
             active.FontSize=s.Size;
-            active.FontFamily=Lettering.Family(s.Typeface);
-            active.FontWeight=s.Bold?FontWeights.Bold:FontWeights.Normal;
             active.MaxHeight=s.Size*4.4;
             paints=Lettering.Paints(s,color);
             active.Foreground=progress.Background=paints[0];
-            styled=true;
+            styled=refreshFonts=true;
             above.FontSize=below.FontSize=Math.Max(16,s.Size*.57);
             above.Opacity=.72; below.Opacity=.85;
             above.MaxHeight=below.MaxHeight=s.Size*1.65;
             above.Margin=new Thickness(0,0,0,6);
             below.Margin=new Thickness(0,6,0,0);
-            above.FontFamily=below.FontFamily=Lettering.IsDisplay(s.Typeface)?new FontFamily("Segoe UI"):active.FontFamily;
         }
 
         public void Update(Settings s,Lyrics lyrics,Timeline clock,string title,string artist,string sourceName)
@@ -126,6 +128,16 @@ namespace Lyricify
             long ms=t+s.Offset;
             int i=player?-1:lyrics.At(ms);
             Cue cue=i<0?null:lyrics.Lines[i];
+            var currentLyrics=player?null:lyrics;
+            if(refreshFonts || lastIndex!=i || lastLyrics!=currentLyrics || (player && (lastTitle!=title || lastArtist!=artist)))
+            {
+                active.FontFamily=EastAsian.Face(player?EastAsian.Detect(title):lyrics.Language(i),s);
+                active.FontWeight=EastAsian.Weight(s,active.FontFamily);
+                above.FontFamily=EastAsian.Face(player?Script.Other:lyrics.Language(i-1),s,true);
+                below.FontFamily=EastAsian.Face(player?EastAsian.Detect(artist):lyrics.Language(i+1),s,true);
+                lastTitle=title;lastArtist=artist;lastIndex=i;lastLyrics=currentLyrics;
+                refreshFonts=false;
+            }
             bool individual=cue!=null && cue.Words.Length>0 && cue.Words.Length<=180 && (s.Delivery!=0 || s.Fill==1);
             active.Visibility=individual?Visibility.Collapsed:Visibility.Visible;
             words.Visibility=individual?Visibility.Visible:Visibility.Collapsed;
