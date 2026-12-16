@@ -100,6 +100,88 @@ namespace Lyricify
             using(var f=File.Create("bin/"+name+".png"))png.Save(f);
         }
 
+        static void TestWords()
+        {
+            var lyrics=new Lyrics("[offset:100]\n[00:01][00:12]<00:01.20>We <00:02.00>go <00:03.5>now<00:05.000>\n[00:06]A B C");
+            long start;
+            Check(lyrics.Line(0)=="We go now" && lyrics.Lines[0].Timed,"Clean enhanced LRC text");
+            Check(lyrics.Lines[0].Words[1].Space && lyrics.Lines[0].Words[2].Space,"Whitespace before timestamps");
+            var split=new Lyrics("[00:01]<00:01>one<00:02> two<00:03>three");
+            Check(split.Lines[0].Words[1].Space && !split.Lines[0].Words[2].Space,"Whitespace after timestamps and joined syllables");
+            Check(lyrics.Lines[0].WordAt(1099,5900,out start)==-1,"Delayed first word");
+            Check(lyrics.Lines[0].WordAt(1900,5900,out start)==1 && start==1900,"Word offset");
+            Check(lyrics.Lines[2].WordAt(14400,16000,out start)==2 && start==14400,"Repeated word timestamps");
+            Check(lyrics.Lines[1].WordAt(7900,11900,out start)==1,"Estimated boundaries");
+            Check(lyrics.Lines[0].WordAt(1200,5900,out start)==0,"Backward word seek");
+            Check(!lyrics.Lines[1].Timed && lyrics.Lines[1].Words.Length==3,"Line-only timing");
+            var taps=Studio.TimedText(new[]{"one","two","three","missed"},new List<long>{0,530,1625},new HashSet<int>{0,2});
+            var saved=new Lyrics(taps);
+            Check(saved.Line(0)=="one two" && saved.Line(1)=="three" && saved.Lines[1].Time==1625,"Word tap line breaks");
+            Check(saved.Lines[0].WordAt(530,1625,out start)==1 && start==530,"Word tap export");
+            var settings=new Settings {Motion=1};
+            Check(Lettering.Animate(settings,0).Scale<1 && Lettering.Animate(settings,320).Scale==1,"Pop");
+            settings.Motion=2;
+            Check(Lettering.Animate(settings,50).Y>0 && Lettering.Animate(settings,320).Y==0,"Rise");
+            settings.Motion=3;
+            Check(Lettering.Animate(settings,0).Opacity==0 && Lettering.Animate(settings,320).Opacity==1,"Fade");
+            settings.Motion=4;
+            Check(Lettering.Animate(settings,65).Y<0 && Lettering.Animate(settings,320).Y==0,"Bounce");
+        }
+
+        static void TestEffects(Studio studio,string folder)
+        {
+            Console.WriteLine("Display fonts: "+string.Join(", ",Lettering.DisplayFonts));
+            Check(Lettering.DisplayFonts.Count()==8,"Font count");
+            foreach(var face in Lettering.DisplayFonts)
+            {
+                GlyphTypeface glyph;
+                var type=new Typeface(Lettering.Family(face),FontStyles.Normal,FontWeights.Normal,FontStretches.Normal);
+                Check(type.TryGetGlyphTypeface(out glyph) && glyph.FontUri.LocalPath.IndexOf("Fonts",StringComparison.OrdinalIgnoreCase)>=0,"Loaded "+face);
+            }
+            var menu=Find<ComboBox>(studio).First(x=>x.Items.Count>10);
+            menu.SelectedItem=menu.Items.Cast<ComboBoxItem>().First(x=>(string)x.Tag=="Bungee");
+            string file=Path.Combine(folder,"Violet Horizon.lrc");
+            File.WriteAllText(file,"[00:00.00]Beneath the city lights\n[00:04.00]<00:04>Into <00:05>the <00:06>afterglow\n[00:09.00]Over the horizon");
+            studio.LoadFile(file);
+            var seek=Find<Slider>(studio).First(x=>x.Width==458);
+            Find<Button>(studio).First(b=>b.ToolTip as string=="Pause preview").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            seek.Value=6570;
+            Click(studio,"Effects");Click(studio,"Karaoke");Click(studio,"Pop");Click(studio,"Gradient");
+            Capture(studio,"effects");
+            var panel=Find<WordPanel>(studio).First();
+            Check(panel.Current==2 && panel.Children.Count==3,"Karaoke word selection");
+            var parts=panel.Children.Cast<TextBlock>().ToArray();
+            Check(parts.All(t=>t.Foreground is LinearGradientBrush) && parts[2].Opacity==1 && parts[0].Opacity<1,"Gradient and focus");
+            Check(((ScaleTransform)((TransformGroup)parts[2].RenderTransform).Children[0]).ScaleX>1,"Word scaling");
+            studio.Toggle();
+            var overlay=Application.Current.Windows.OfType<Overlay>().Single();
+            overlay.UpdateLayout();
+            var overlayWords=Find<WordPanel>(overlay).Single();
+            Check(overlayWords.Current==2 && overlayWords.IsVisible,"Karaoke on the desktop overlay");
+            var size=Find<Slider>(studio).First(x=>x.Maximum==84);
+            size.Value=72;
+            var boost=Find<Slider>(studio).First(x=>x.Maximum==160 && x.Minimum==100);
+            boost.Value=150;
+            Capture(overlay,"large-type");
+            Check(overlayWords.Children.Cast<TextBlock>().All(x=>x.FontSize==72),"Large overlay size");
+            size.Value=36;boost.Value=120;
+            seek.Value=5600;
+            Check(overlayWords.Current==1,"Overlay word seek");
+            studio.Toggle();
+            Click(studio,"Reveal");Click(studio,"Alternate");
+            Capture(studio,"reveal");
+            parts=panel.Children.Cast<TextBlock>().ToArray();
+            Check(parts[2].Opacity==0 && parts[0].Opacity==1 && parts[1].Opacity==1,"Progressive reveal");
+            Check(parts[1].Foreground!=parts[0].Foreground,"Alternating colors");
+            Click(studio,"Solo");Click(studio,"Bounce");
+            Capture(studio,"solo");
+            Check(panel.Children.Cast<TextBlock>().Count(t=>t.Opacity>0)==1,"Solo word");
+            Click(studio,"Line");Click(studio,"Off");Click(studio,"Solid");Click(studio,"Lyrics");
+            Capture(studio,"display-font");
+            menu.SelectedItem=menu.Items.Cast<ComboBoxItem>().First(x=>(string)x.Tag=="Segoe UI");
+            File.Delete(file);
+        }
+
         [STAThread]
         public static int Main()
         {
@@ -121,10 +203,12 @@ namespace Lyricify
                 Directory.CreateDirectory(temp);
                 Network(temp).GetAwaiter().GetResult();
                 var app=App.Create();
+                TestWords();
                 var studio=new Studio(temp);
                 studio.Show();
                 studio.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{}));
                 Capture(studio,"preview");
+                TestEffects(studio,temp);
                 Click(studio,"Placement");
                 Click(studio,"↖");
                 Capture(studio,"placement");

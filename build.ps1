@@ -4,6 +4,8 @@ Set-Location -LiteralPath $PSScriptRoot
 $framework = Join-Path $env:windir 'Microsoft.NET\Framework64\v4.0.30319'
 $refs = 'WindowsBase','PresentationCore','PresentationFramework' | ForEach-Object { "/reference:$framework\WPF\$_.dll" }
 New-Item -ItemType Directory -Force -Path bin | Out-Null
+New-Item -ItemType Directory -Force -Path bin\Fonts | Out-Null
+Copy-Item -Path Fonts\*.ttf,Fonts\*-OFL.txt -Destination bin\Fonts
 $flags = @('/nologo','/optimize+','/platform:x64','/utf8output','/codepage:65001','/reference:System.Xaml.dll','/reference:System.Web.Extensions.dll','/reference:System.Web.dll','/reference:System.Net.Http.dll','/reference:System.Drawing.dll','/reference:System.Windows.Forms.dll','/reference:System.Security.dll','/resource:Theme.xaml','/win32manifest:app.manifest')
 & "$framework\csc.exe" @flags @refs /target:winexe /out:bin\Lyricify.exe *.cs
 if ($LASTEXITCODE) { throw 'Build failed' }

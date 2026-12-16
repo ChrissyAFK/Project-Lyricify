@@ -54,6 +54,16 @@ namespace Lyricify
                 foreach(var nested in Text(child))yield return nested;
             }
         }
+        static T Find<T>(DependencyObject node,Func<T,bool> matches) where T:DependencyObject
+        {
+            if(node is T && matches((T)node))return (T)node;
+            for(int i=0;i<VisualTreeHelper.GetChildrenCount(node);i++)
+            {
+                var found=Find<T>(VisualTreeHelper.GetChild(node,i),matches);
+                if(found!=null)return found;
+            }
+            return null;
+        }
         static void RunUI()
         {
             var app=App.Create();
@@ -84,6 +94,15 @@ namespace Lyricify
             Check(!Text(hud).Contains("First cue") && Text(hud).Contains("Third cue") && mock.Calls==1,"seek without another lookup");
             track.Position=10;ui.Follow(track);
             Check(!Text(hud).Contains("Third cue"),"backward seek");
+            foreach(string name in new[]{"Effects","Karaoke","Rise","Gradient"})
+                Find<Button>(ui,b=>name.Equals(b.Content)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            hud.UpdateLayout();
+            var panel=Find<WordPanel>(hud,p=>p.IsVisible);
+            Check(panel!=null && panel.Current==0,"Live inferred first word");
+            track.Position=3850;ui.Follow(track);
+            Check(panel.Current==1 && mock.Calls==1,"Live inferred next word");
+            foreach(string name in new[]{"Line","Off","Solid"})
+                Find<Button>(ui,b=>name.Equals(b.Content)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             media.Track=null;ui.Follow(null);
             Check(!Text(hud).Contains("First cue"),"clear on session loss");
             ui.Follow(track);

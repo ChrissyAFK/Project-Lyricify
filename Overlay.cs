@@ -14,6 +14,8 @@ namespace Lyricify
         public int Mode = 1, Position = 7, Display, Size = 36, Opacity = 45, Offset, Palette = 1, Inset = 65;
         public bool Adaptive, Bold = true, Shadow = true;
         public string Typeface = "Segoe UI", ClientId = "";
+        public int Delivery, Motion, Fill, Direction, Emphasis=120, Transition=320;
+        public string[] Stops = {"#65F2FF","#B89AFF","#FF92CB"};
         public static readonly string[] Colors = {"#FFFFFF","#D2BCFF","#80E9FB","#8FF5C1","#FFDA8B","#FF9EBA"};
     }
 
@@ -64,6 +66,11 @@ namespace Lyricify
     internal sealed class Caption : Border
     {
         readonly TextBlock above = Label(), active = Label(), below = Label();
+        readonly WordPanel words = new WordPanel();
+        readonly ScaleTransform zoom = new ScaleTransform();
+        readonly TranslateTransform slide = new TranslateTransform();
+        Brush[] paints;
+        bool styled;
         readonly Border progress = new Border { Height=4, CornerRadius=new CornerRadius(2),HorizontalAlignment=HorizontalAlignment.Left };
         readonly Border rail;
         readonly StackPanel content = new StackPanel();
@@ -82,6 +89,12 @@ namespace Lyricify
                 Background=new SolidColorBrush(Color.FromArgb(70,255,255,255)), Child=progress };
             content.Children.Add(above);
             content.Children.Add(active);
+            content.Children.Add(words);
+            var transforms=new TransformGroup();
+            transforms.Children.Add(zoom);transforms.Children.Add(slide);
+            active.RenderTransformOrigin=new Point(.5,.5);
+            active.RenderTransform=transforms;
+            words.Visibility=Visibility.Collapsed;
             content.Children.Add(below);
             content.Children.Add(rail);
             Child=content;
@@ -92,22 +105,34 @@ namespace Lyricify
             Background=new SolidColorBrush(Color.FromArgb((byte)(s.Opacity*2.55),9,9,22));
             content.Effect=s.Shadow ? shadow : null;
             active.FontSize=s.Size;
-            active.FontFamily=new FontFamily(s.Typeface);
+            active.FontFamily=Lettering.Family(s.Typeface);
             active.FontWeight=s.Bold?FontWeights.Bold:FontWeights.Normal;
             active.MaxHeight=s.Size*4.4;
-            active.Foreground=progress.Background=color;
+            paints=Lettering.Paints(s,color);
+            active.Foreground=progress.Background=paints[0];
+            styled=true;
             above.FontSize=below.FontSize=Math.Max(16,s.Size*.57);
             above.Opacity=.72; below.Opacity=.85;
             above.MaxHeight=below.MaxHeight=s.Size*1.65;
             above.Margin=new Thickness(0,0,0,6);
             below.Margin=new Thickness(0,6,0,0);
-            above.FontFamily=below.FontFamily=active.FontFamily;
+            above.FontFamily=below.FontFamily=Lettering.IsDisplay(s.Typeface)?new FontFamily("Segoe UI"):active.FontFamily;
         }
 
         public void Update(Settings s,Lyrics lyrics,Timeline clock,string title,string artist,string sourceName)
         {
             bool player = s.Mode==2 || lyrics==null;
             long t=clock.Now;
+            long ms=t+s.Offset;
+            int i=player?-1:lyrics.At(ms);
+            Cue cue=i<0?null:lyrics.Lines[i];
+            bool individual=cue!=null && cue.Words.Length>0 && cue.Words.Length<=180 && (s.Delivery!=0 || s.Fill==1);
+            active.Visibility=individual?Visibility.Collapsed:Visibility.Visible;
+            words.Visibility=individual?Visibility.Visible:Visibility.Collapsed;
+            if(!individual)
+            {
+                active.Opacity=1;zoom.ScaleX=zoom.ScaleY=1;slide.Y=0;
+            }
             if(player)
             {
                 above.Text=sourceName;
@@ -117,11 +142,27 @@ namespace Lyricify
             }
             else
             {
-                int i=lyrics.At(t+s.Offset);
                 above.Text=s.Mode==1?lyrics.Line(i-1):"";
-                active.Text=lyrics.Line(i);
                 below.Text=s.Mode==1?lyrics.Line(i+1):"";
-                if(active.Text.Length==0) active.Text="•  •  •";
+                if(individual)
+                {
+                    // Avoid stretching the final words over a long instrumental outro.
+                    long end=i+1<lyrics.Lines.Length?lyrics.Lines[i+1].Time:
+                        Math.Min(clock.Duration,cue.Time+Math.Max(2200,cue.Words.Length*950L));
+                    words.ShowCue(cue,ms,end,s,paints,styled);
+                    styled=false;
+                }
+                else
+                {
+                    active.Text=cue==null||cue.Text.Length==0?"•  •  •":cue.Text;
+                    if(cue!=null && cue.Text.Length>0)
+                    {
+                        var motion=Lettering.Animate(s,ms-cue.Time);
+                        zoom.ScaleX=zoom.ScaleY=motion.Scale;
+                        slide.Y=motion.Y;
+                        active.Opacity=motion.Opacity;
+                    }
+                }
             }
             above.Visibility=below.Visibility=player||s.Mode==1?Visibility.Visible:Visibility.Collapsed;
             rail.Visibility=player?Visibility.Visible:Visibility.Collapsed;

@@ -132,17 +132,20 @@ namespace Lyricify
 
         void ApplyStyle(bool reposition=true)
         {
+            RefreshEffects();
             Brush color=s.Adaptive && sample.HasValue?new SolidColorBrush(sample.Value):ColorOf(Settings.Colors[s.Palette]);
             for(int i=0;i<swatches.Length;i++)
             {
                 swatches[i].IsEnabled=!s.Adaptive;
-                swatches[i].BorderBrush=i==s.Palette?ink:Brushes.Transparent;
+                swatches[i].BorderBrush=i==s.Palette && s.Fill==0?ink:Brushes.Transparent;
             }
             preview.StyleText(s,color);
             int pos=placing?s.Position:4;
             preview.HorizontalAlignment=(HorizontalAlignment)(pos%3);
             preview.VerticalAlignment=(VerticalAlignment)(pos/3);
             preview.MaxWidth=850;
+            double ratio=Math.Min(1,(placing?330.0:400.0)/(s.Size*(s.Mode==1?8.5:5.2)+45));
+            preview.LayoutTransform=ratio<1?new ScaleTransform(ratio,ratio):Transform.Identity;
             preview.Margin=new Thickness(placing?Math.Min(70,s.Inset*.5):0);
             if(overlay!=null)
             {
@@ -170,6 +173,8 @@ namespace Lyricify
         void Render()
         {
             updating=true;
+            int tick=clock.Playing && lyrics!=null && s.Mode!=2 && (s.Motion!=0 || s.Delivery!=0)?33:100;
+            if(timer.Interval.TotalMilliseconds!=tick)timer.Interval=TimeSpan.FromMilliseconds(tick);
             bool remote=session!=null;
             song.Text=title; by.Text=artist;
             elapsed.Text=Time(clock.Now);end.Text=Time(clock.Duration);
@@ -185,6 +190,7 @@ namespace Lyricify
                 if((play.Tag as string)!=glyph){play.Content=Glyph(glyph,18,dark);play.Tag=glyph;play.ToolTip=clock.Playing?"Pause preview":"Play preview";}
             }
             preview.Update(s,lyrics,clock,title,artist,remote?SourceName.ToUpperInvariant():"LOCAL PREVIEW");
+            TimingHint();
             if(overlay!=null && overlay.IsVisible) overlay.Text.Update(s,lyrics,clock,title,artist,remote?SourceName.ToUpperInvariant():"LOCAL PREVIEW");
             updating=false;
         }

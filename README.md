@@ -6,11 +6,30 @@
 2. Choose **Enable live lyrics** and **Start live lyrics**. No developer account or client ID is needed.
 3. Select **Stack** or **Focus**, then **Show overlay**. Use **Timing** if a recording is consistently early or late.
 
-Live follows the [Windows media timeline](https://learn.microsoft.com/en-us/uwp/api/windows.media.control.globalsystemmediatransportcontrolssessiontimelineproperties) for Spotify desktop. It samples playback roughly twice a second, interpolates between updates and checks the current line every 100 ms. Windows must expose the playback position, song title, artist and duration. Browser playback and playback on a remote device are unsupported.
+Live follows the [Windows media timeline](https://learn.microsoft.com/en-us/uwp/api/windows.media.control.globalsystemmediatransportcontrolssessiontimelineproperties) for Spotify desktop. It samples playback roughly twice a second and interpolates between updates. Active word effects refresh about 30 times per second. Windows must expose the playback position, song title, artist and duration. Browser playback and playback on a remote device are unsupported.
 
-After you enable Live, it sends the title and artist to [LRCLIB](https://lrclib.net/docs) for each new song without a local match. The duration and album are checked locally. It prefers the same album and rejects results more than 2.5 seconds off. Lyrics advance by line. Some recordings have no timed entry or may have inaccurate timing. **Retry lyrics** repeats the search. If no match is available, the player appears and you can import or time lyrics yourself.
+After you enable Live, it sends the title and artist to [LRCLIB](https://lrclib.net/docs) for each new song without a local match. The duration and album are checked locally. It prefers the same album and rejects results more than 2.5 seconds off. Some recordings have no timed entry or may have inaccurate timing. **Retry lyrics** repeats the search. If no match is available, the player appears and you can import or time lyrics yourself.
 
 Up to 24 timed results stay in memory during the session. **Stop live lyrics** stops monitoring and discards this cache. Manually imported files and preferences persist separately in `%LOCALAPPDATA%\LyricifyLive`. Live does not use Spotify Web API credentials or send audio or screenshots. Only use lyrics you have permission to display.
+
+## Typography and effects
+
+Both editions share the controls. Try **Bungee** at 36 px with **Karaoke**, **Pop** and the first gradient. Your choices are saved separately in each edition.
+
+**Lyrics** lists eight display fonts first, followed by the installed Windows fonts. The bundled families are Anton, Black Ops One, Bungee, Caveat Brush, Cinzel Decorative, Lobster, Monoton and Rubik Glitch. Keep the adjacent `Fonts` folder when moving an executable. The fonts come from [Google Fonts](https://github.com/google/fonts/tree/main/ofl) with the original OFL license files. No Windows installation is needed.
+
+**Effects** changes how the current line appears in Focus and Stack.
+
+| Word display | Behavior |
+| --- | --- |
+| Line | Show the whole line at once. |
+| Reveal | Add one word at a time, keeping earlier words in place. |
+| Karaoke | Show the line and emphasize the current word. |
+| Solo | Show only the current word. Use Focus to hide adjacent lines. |
+
+- Choose Pop, Rise, Fade, Bounce or Off. Animation time ranges from 100 to 800 ms. Word size ranges from 100% to 160% of the 18–84 px base size.
+- Solid uses the color on the Lyrics tab. Alternate cycles three colors across words. Gradient blends them horizontally, vertically or diagonally. Select a preset or click each of the three color buttons to edit it. Match screen color controls the middle color while enabled.
+- Enhanced LRC word markers drive playback when supplied. For ordinary LRC, Lyricify estimates pacing from the line duration and word lengths. This can drift from the vocals. For text with no spaces, add explicit markers between words. Very long cues over 180 words fall back to line display.
 
 ## Original Spotify Web API edition
 
@@ -42,15 +61,15 @@ The [Spotify Web API](https://developer.spotify.com/personal/documentation/web-a
 
 ## Add or time lyrics
 
-Drop a UTF-8 LRC file up to 1 MB onto the main window. The parser supports repeated timestamps, fractional seconds, blank timed lines and file offsets. Enhanced word timestamps are stripped for line display.
+Drop a UTF-8 LRC file up to 1 MB onto the main window. The parser supports repeated timestamps, fractional seconds, blank timed lines, file offsets and enhanced word markers.
 
 ```text
-[00:00.00]First line
+[00:00.00]<00:00.00>First <00:00.85>line
 [00:04.50][00:12.00]Repeated line
 [00:08.00]
 ```
 
-Alternatively, select **Time lyrics**. Paste plain text with one line per cue. Click **Start timing** and press **Space** at the beginning of each line. **Backspace** undoes the last mark. When disconnected, the first tap starts a silent timer. When connected, the editor uses the current track position. Only stamped lines are kept.
+Alternatively, select **Time lyrics**. Paste plain text with one line per cue. Enable **Stamp each word** for word timing, or leave it off for line timing. Click **Start timing** and press **Space** at the beginning of each highlighted word or line. **Backspace** undoes the last mark. When disconnected, the first tap starts a silent timer. When connected, the editor uses the current track position. Only stamped text is kept.
 
 Choose **Preview** or **Link to track**, then use the save icon to export an LRC. Offline imports and timing edits last until you replace them or exit, so export any edits you want to keep. Linking another file replaces the saved copy for that track. The trash icon clears the working copy. Keep the original file separately.
 

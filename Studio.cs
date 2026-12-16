@@ -72,7 +72,8 @@ namespace Lyricify
             settingsFile=Path.Combine(folder,"settings.json");
             try { s=json.Deserialize<Settings>(File.ReadAllText(settingsFile))??new Settings(); }
             catch { s=new Settings(); }
-            if (s.Palette<0 || s.Palette>=Settings.Colors.Length || s.Mode<0 || s.Mode>2 || s.Position<0 || s.Position>8 || s.Size<18 || s.Size>64) s=new Settings();
+            if (s==null || s.Palette<0 || s.Palette>=Settings.Colors.Length || s.Mode<0 || s.Mode>2 || s.Position<0 || s.Position>8 || s.Size<18 || s.Size>84) s=new Settings();
+            ValidateEffects();
             Title=AppTitle;
             Background=dark; Foreground=ink; FontFamily=new FontFamily("Segoe UI"); FontSize=14;
             Width=Math.Min(SystemParameters.WorkArea.Width,1080);
@@ -213,20 +214,21 @@ namespace Lyricify
         StackPanel SettingsPanel()
         {
             var stack=new StackPanel();
-            stack.Children.Add(Choices(new[]{"Lyrics","Placement"},0,i=>{
-                placing=i==1;
-                lyricsTab.Visibility=placing?Visibility.Collapsed:Visibility.Visible;
+            var effects=EffectsPanel();
+            stack.Children.Add(Choices(new[]{"Lyrics","Effects","Placement"},0,i=>{
+                placing=i==2;
+                effects.Visibility=i==1?Visibility.Visible:Visibility.Collapsed;
+                lyricsTab.Visibility=i==0?Visibility.Visible:Visibility.Collapsed;
                 placementTab.Visibility=placing?Visibility.Visible:Visibility.Collapsed;
             }));
-            stack.Children.Add(lyricsTab); stack.Children.Add(placementTab);
+            stack.Children.Add(lyricsTab); stack.Children.Add(effects); stack.Children.Add(placementTab);
             placementTab.Visibility=Visibility.Collapsed;
             lyricsTab.Children.Add(Pair(Label("Display mode",14,null,true),Label(""),43));
             lyricsTab.Children.Add(Choices(new[]{"Focus","Stack","Player"},s.Mode,i=>s.Mode=i));
-            var font= new ComboBox {ItemsSource=Fonts.SystemFontFamilies.Select(f=>f.Source).OrderBy(f=>f).ToArray(),SelectedItem=s.Typeface,Width=222};
-            font.SelectionChanged+=delegate { if(font.SelectedItem!=null){s.Typeface=(string)font.SelectedItem;Changed();} };
+            var font=FontMenu();
             var fonts=Pair(Label("Font",14,null,true),font,54);
             fonts.Margin=new Thickness(0,11,0,0);lyricsTab.Children.Add(fonts);
-            lyricsTab.Children.Add(Range("Text size",s.Size,18,64,1," px",v=>s.Size=v));
+            lyricsTab.Children.Add(Range("Text size",s.Size,18,84,1," px",v=>s.Size=v));
             lyricsTab.Children.Add(Pair(Label("Bold text",13),Switch(s.Bold,v=>s.Bold=v),35));
             lyricsTab.Children.Add(new Border {Height=1,Margin=new Thickness(0,11,0,6),Background=ColorOf("#33333F")});
             adaptive=Switch(s.Adaptive,v=>{s.Adaptive=v;sample=null;});
@@ -237,7 +239,7 @@ namespace Lyricify
             {
                 int n=i;
                 var dot=new Ellipse {Width=26,Height=26,Fill=ColorOf(Settings.Colors[i])};
-                swatches[i]=Btn(dot,()=>{s.Palette=n;Changed();},Brushes.Transparent);
+                swatches[i]=Btn(dot,()=>{s.Palette=n;setFill(0);},Brushes.Transparent);
                 swatches[i].Padding=new Thickness(4);swatches[i].HorizontalAlignment=HorizontalAlignment.Center;
                 swatches[i].BorderThickness=new Thickness(2); swatches[i].ToolTip=Settings.Colors[i];
                 palette.Children.Add(swatches[i]);

@@ -10,36 +10,115 @@ namespace Lyricify
     {
         public long Time;
         public string Text;
+        public Word[] Words;
+        public bool Timed;
+
+        internal int WordAt(long ms,long end,out long start)
+        {
+            start=Time;
+            if(Words.Length==0)return -1;
+            int lo=0,hi=Words.Length;
+            while(lo<hi)
+            {
+                int mid=(lo+hi)/2;
+                if(Start(mid,end)<=ms)lo=mid+1;
+                else hi=mid;
+            }
+            if(lo>0)start=Start(lo-1,end);
+            return lo-1;
+        }
+
+        long Start(int i,long end)
+        {
+            var w=Words[i];
+            var last=w.End??end;
+            return w.Anchor+(long)(Math.Max(0,last-w.Anchor)*w.Fraction);
+        }
+    }
+
+    internal sealed class Word
+    {
+        public string Text;
+        public bool Space;
+        public long Anchor;
+        public long? End;
+        public double Fraction;
     }
 
     internal sealed class Lyrics
     {
         static readonly Regex Stamp = new Regex(@"\[(\d{1,4}):([0-5]\d)(?:[.:](\d{1,3}))?\]");
         static readonly Regex Offset = new Regex(@"\[offset:\s*([+-]?\d{1,8})\]", RegexOptions.IgnoreCase);
-        static readonly Regex WordTime = new Regex(@"<\d{1,4}:[0-5]\d(?:\.\d{1,3})?>");
+        static readonly Regex WordTime = new Regex(@"<(\d{1,4}):([0-5]\d)(?:[.:](\d{1,3}))?>");
+        static readonly Regex Token = new Regex(@"\S+");
         public readonly Cue[] Lines;
+
+        static long Millis(Match m)
+        {
+            return int.Parse(m.Groups[1].Value)*60000L+int.Parse(m.Groups[2].Value)*1000+
+                int.Parse(m.Groups[3].Value.PadRight(3,'0'));
+        }
+
+        static Cue ParseCue(string raw,long first,long time)
+        {
+            var cue=new Cue {Time=time,Text=WordTime.Replace(raw,"").Trim()};
+            var pieces=new List<Word>();
+            int from=0;
+            bool pendingSpace=false;
+            long anchor=time;
+            var marks=WordTime.Matches(raw);
+            for(int i=0;i<=marks.Count;i++)
+            {
+                Match mark=i<marks.Count?marks[i]:null;
+                long? until=mark==null?(long?)null:Math.Max(anchor,time+Millis(mark)-first);
+                string part=raw.Substring(from,(mark==null?raw.Length:mark.Index)-from);
+                int index=pieces.Count;
+                double weight=0;
+                foreach(Match token in Token.Matches(part))
+                {
+                    bool space=token.Index>0 || pendingSpace;
+                    pieces.Add(new Word {Text=token.Value,Space=space,Anchor=anchor,End=until,Fraction=weight});
+                    weight+=Math.Sqrt(Math.Min(16,token.Length));
+                }
+                for(int k=index;k<pieces.Count;k++)pieces[k].Fraction/=weight;
+                if(part.Length>0)pendingSpace=char.IsWhiteSpace(part[part.Length-1]);
+                if(mark!=null)
+                {
+                    from=mark.Index+mark.Length;
+                    anchor=until.Value;
+                    cue.Timed=true;
+                }
+            }
+            cue.Words=pieces.ToArray();
+            return cue;
+        }
 
         public Lyrics(string lrc)
         {
             var entries = new List<Cue>();
             int offset;
             int.TryParse(Offset.Match(lrc).Groups[1].Value, out offset);
+            long expanded=0;
             foreach (string row in lrc.Split('\n'))
             {
                 var stamps = Stamp.Matches(row);
                 if (stamps.Count == 0) continue;
-                var words = WordTime.Replace(Stamp.Replace(row, ""), "").Trim();
+                var words = Stamp.Replace(row, "").Trim();
+                expanded+=(long)words.Length*stamps.Count;
+                if(expanded>2000000)throw new FormatException("Too much repeated lyric text.");
                 foreach (Match m in stamps)
                 {
-                    int ms = int.Parse(m.Groups[3].Value.PadRight(3, '0'));
-                    long time = int.Parse(m.Groups[1].Value) * 60000L + int.Parse(m.Groups[2].Value) * 1000 + ms;
-                    entries.Add(new Cue { Time = time - offset, Text = words });
+                    entries.Add(ParseCue(words,Millis(stamps[0]),Millis(m)-offset));
                     if (entries.Count > 20000) throw new FormatException("Too many timestamps.");
                 }
             }
             if (!entries.Any(c => c.Text.Length > 0)) throw new FormatException("Choose an LRC file with lines like [00:04.50]Your text.");
             Lines = entries.GroupBy(c => c.Time).OrderBy(g => g.Key)
-                .Select(g => new Cue { Time = g.Key, Text = string.Join("  /  ", g.Select(c => c.Text).Where(t => t.Length > 0).Distinct()) }).ToArray();
+                .Select(g => {
+                    var lines=g.Where(c=>c.Text.Length>0).GroupBy(c=>c.Text).Select(a=>a.First()).ToArray();
+                    if(lines.Length<=1)return lines.FirstOrDefault()??g.First();
+                    return ParseCue(string.Join("  /  ",lines.Select(c=>c.Text)),g.Key,g.Key);
+                }).ToArray();
         }
 
         public int At(long ms)
