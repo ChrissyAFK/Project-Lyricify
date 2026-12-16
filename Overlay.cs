@@ -104,13 +104,13 @@ namespace Lyricify
             above.FontFamily=below.FontFamily=active.FontFamily;
         }
 
-        public void Update(Settings s,Lyrics lyrics,Timeline clock,string title,string artist,bool spotify)
+        public void Update(Settings s,Lyrics lyrics,Timeline clock,string title,string artist,string sourceName)
         {
             bool player = s.Mode==2 || lyrics==null;
             long t=clock.Now;
             if(player)
             {
-                above.Text=spotify?"SPOTIFY":"LOCAL PREVIEW";
+                above.Text=sourceName;
                 active.Text=title;
                 below.Text=artist;
                 progress.Width = 300.0*t/Math.Max(1,clock.Duration);

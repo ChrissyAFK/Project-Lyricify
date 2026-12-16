@@ -70,11 +70,10 @@ namespace Lyricify
             folder=data;
             Directory.CreateDirectory(folder);
             settingsFile=Path.Combine(folder,"settings.json");
-            tokenFile=Path.Combine(folder,"spotify.dat");
             try { s=json.Deserialize<Settings>(File.ReadAllText(settingsFile))??new Settings(); }
             catch { s=new Settings(); }
             if (s.Palette<0 || s.Palette>=Settings.Colors.Length || s.Mode<0 || s.Mode>2 || s.Position<0 || s.Position>8 || s.Size<18 || s.Size>64) s=new Settings();
-            Title="Lyricify";
+            Title=AppTitle;
             Background=dark; Foreground=ink; FontFamily=new FontFamily("Segoe UI"); FontSize=14;
             Width=Math.Min(SystemParameters.WorkArea.Width,1080);
             Height=Math.Min(SystemParameters.WorkArea.Height,768);
@@ -83,13 +82,13 @@ namespace Lyricify
             var body=new StackPanel {Width=1008, Height=690};
             var logo=new UniformGrid { Columns=5,Height=36,Width=38,Margin=new Thickness(0,0,12,0) };
             foreach(int h in new[]{12,25,35,21,11}) logo.Children.Add(new Rectangle { Width=5, Height=h,RadiusX=3,RadiusY=3,Fill=accent });
-            connect=Btn("Connect Spotify",ManageSpotify);
+            connect=Btn(ConnectText,ManageSource);
             show=Btn("",Toggle,accent);
             show.Foreground=dark;
             show.Margin=new Thickness(12,0,0,0);
             show.MinWidth=152;
             UpdateButton();
-            body.Children.Add(Pair(Row(logo,Label("Lyricify",27,null,true)),Row(connect,show),55));
+            body.Children.Add(Pair(Row(logo,Label(AppTitle,27,null,true)),Row(connect,show),55));
             var columns=new Grid {Margin=new Thickness(0,20,0,0),Height=572};
             columns.ColumnDefinitions.Add(new ColumnDefinition { Width=new GridLength(610) });
             columns.ColumnDefinitions.Add(new ColumnDefinition { Width=new GridLength(22) });
@@ -136,7 +135,7 @@ namespace Lyricify
             prev.ToolTip="Previous line"; next.ToolTip="Next line";
             play=Btn("",()=>{clock.Set(clock.Now,!clock.Playing);Render();},accent);
             play.Height=play.Width=42; play.Padding=new Thickness(0);
-            open=Btn("Open in Spotify ↗",OpenTrack);
+            open=Btn(TrackButton,OpenTrack);
             stack.Children.Add(Pair(Row(tile,info),Row(prev,play,next,open),60));
             var time=Row(elapsed,seek,end);
             elapsed.Width=end.Width=50; end.TextAlignment=TextAlignment.Right;

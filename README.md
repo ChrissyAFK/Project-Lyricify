@@ -1,6 +1,24 @@
 # Lyricify
 
-A Windows desktop overlay for timed lyrics and Spotify's current track. Run `bin\Lyricify.exe` and select **Show overlay**. **Ctrl + Alt + L** hides and shows it while another app has focus. Minimize the main window to keep it running. Closing the main window exits Lyricify.
+## Live lyrics from Spotify desktop playback
+
+1. Run **`bin\LyricifyLive.exe`** on Windows 10 version 1809 or later. Start a song in the Spotify desktop app.
+2. Choose **Enable live lyrics** and **Start live lyrics**. No developer account or client ID is needed.
+3. Select **Stack** or **Focus**, then **Show overlay**. Use **Timing** if a recording is consistently early or late.
+
+Live follows the [Windows media timeline](https://learn.microsoft.com/en-us/uwp/api/windows.media.control.globalsystemmediatransportcontrolssessiontimelineproperties) for Spotify desktop. It samples playback roughly twice a second, interpolates between updates and checks the current line every 100 ms. Windows must expose the playback position, song title, artist and duration. Browser playback and playback on a remote device are unsupported.
+
+After you enable Live, it sends the title and artist to [LRCLIB](https://lrclib.net/docs) for each new song without a local match. The duration and album are checked locally. It prefers the same album and rejects results more than 2.5 seconds off. Lyrics advance by line. Some recordings have no timed entry or may have inaccurate timing. **Retry lyrics** repeats the search. If no match is available, the player appears and you can import or time lyrics yourself.
+
+Up to 24 timed results stay in memory during the session. **Stop live lyrics** stops monitoring and discards this cache. Manually imported files and preferences persist separately in `%LOCALAPPDATA%\LyricifyLive`. Live does not use Spotify Web API credentials or send audio or screenshots. Only use lyrics you have permission to display.
+
+## Original Spotify Web API edition
+
+`bin\Lyricify.exe` remains available for Spotify Web API playback tracking with your own lyrics. It does not contact LRCLIB. The two executables are built separately. Run one at a time so they do not compete for the global shortcut.
+
+## Overlay controls
+
+**Ctrl + Alt + L** hides and shows the overlay while another app has focus. Minimize the main window to keep it running. Closing the main window exits Lyricify.
 
 Use a windowed or borderless game. The overlay is a transparent, click-through WPF window. It does not inject code into a game. Exclusive fullscreen and restricted desktop surfaces may hide it.
 
@@ -13,7 +31,7 @@ The silent demo loops every 45 seconds. Use the timeline or the previous and nex
 - **Placement** previews nine anchors, edge margin, monitor and text shadow. The Lyrics tab centers the sample so you can inspect it.
 - **Match screen color** is off initially. While enabled and the overlay is visible, Lyricify reads 12 pixel colors from the selected display twice a second, favors saturated colors and smooths the resulting tint. No screenshot is stored or uploaded. It sees whichever apps are visible on that display. Dark or protected surfaces can yield a neutral tint.
 
-## Connect Spotify
+## Connect Spotify in the original edition
 
 1. Use a Premium developer account to create a Web API app in the [Spotify dashboard](https://developer.spotify.com/dashboard). Add the exact redirect URI `http://127.0.0.1:43821/callback` and save. The signed-in account needs access to that app.
 2. Select **Connect Spotify**, enter the public client ID and sign in through the system browser. Never paste the client secret. The local callback listens only during sign-in.
@@ -52,4 +70,6 @@ On 64-bit Windows with .NET Framework 4.8 and PowerShell, run from this director
 .\bin\Lyricify.exe
 ```
 
-No external packages are required. The test mode opens temporary windows, renders the app's own visuals to PNG under `bin`, checks the overlay flags and uses simulated Spotify HTTP responses and temporary settings. It does not require an account or capture your desktop.
+No external packages are required. The test mode opens temporary windows, renders the app's own visuals to PNG under `bin`, checks the overlay flags and uses simulated Spotify and LRCLIB HTTP responses and temporary settings. It does not require an account or capture your desktop.
+
+After building tests, the optional command `.\bin\LiveTests.exe --integration` verifies desktop media access locally and queries LRCLIB with a fixed test song. It never submits your actual track.

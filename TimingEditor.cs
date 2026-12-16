@@ -19,7 +19,7 @@ namespace Lyricify
             for(int i=0;i<times.Count;i++)
             {
                 long t=times[i];
-                text.AppendFormat("[{0:00}:{1:00}.{2:000}]{3}\r\n",t/60000,t/1000%60,t%1000,words[i]);
+                text.AppendFormat("[{0:00}:{1:00}.{2:000}]{3}\n",t/60000,t/1000%60,t%1000,words[i]);
             }
             return text.ToString();
         }
@@ -43,7 +43,7 @@ namespace Lyricify
             var list=new ListBox {Background=dark,Foreground=ink,BorderThickness=new Thickness(0),Padding=new Thickness(10),
                 IsHitTestVisible=false,Focusable=false,FontSize=16,Visibility=Visibility.Collapsed};
             var bottom=new StackPanel();
-            var message=Label(initial==null?"Silent timer starts on the first tap.":"Following Spotify  ·  "+title,13,accent);
+            var message=Label(initial==null?"Silent timer starts on the first tap.":"Following "+SourceName+"  ·  "+title,13,accent);
             message.Margin=new Thickness(0,12,0,5);bottom.Children.Add(message);
             DockPanel.SetDock(bottom,Dock.Bottom);body.Children.Add(bottom);
             var content=new Grid();

@@ -7,9 +7,18 @@ New-Item -ItemType Directory -Force -Path bin | Out-Null
 $flags = @('/nologo','/optimize+','/platform:x64','/utf8output','/codepage:65001','/reference:System.Xaml.dll','/reference:System.Web.Extensions.dll','/reference:System.Web.dll','/reference:System.Net.Http.dll','/reference:System.Drawing.dll','/reference:System.Windows.Forms.dll','/reference:System.Security.dll','/resource:Theme.xaml','/win32manifest:app.manifest')
 & "$framework\csc.exe" @flags @refs /target:winexe /out:bin\Lyricify.exe *.cs
 if ($LASTEXITCODE) { throw 'Build failed' }
+$shared = Get-ChildItem -File -Filter '*.cs' | Where-Object { $_.Name -notin 'Spotify.cs','SpotifyStudio.cs' } | ForEach-Object { $_.Name }
+$liveRefs = @("/reference:$framework\System.Runtime.dll","/reference:$framework\System.Runtime.InteropServices.WindowsRuntime.dll",
+    "/reference:$env:windir\System32\WinMetadata\Windows.Media.winmd","/reference:$env:windir\System32\WinMetadata\Windows.Foundation.winmd")
+& "$framework\csc.exe" @flags @refs @liveRefs /target:winexe /out:bin\LyricifyLive.exe @shared Live\*.cs
+if ($LASTEXITCODE) { throw 'Live build failed' }
 if ($Test) {
     & "$framework\csc.exe" @flags @refs /target:exe /out:bin\Tests.exe /main:Lyricify.Tests *.cs tests\Tests.cs
     if ($LASTEXITCODE) { throw 'Test build failed' }
     & .\bin\Tests.exe
     if ($LASTEXITCODE) { throw 'Tests failed' }
+    & "$framework\csc.exe" @flags @refs @liveRefs /target:exe /out:bin\LiveTests.exe /main:Lyricify.LiveTests @shared Live\*.cs tests\LiveTests.cs
+    if ($LASTEXITCODE) { throw 'Live test build failed' }
+    & .\bin\LiveTests.exe
+    if ($LASTEXITCODE) { throw 'Live tests failed' }
 }
