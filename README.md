@@ -6,7 +6,7 @@
 2. Choose **Enable live lyrics** and **Start live lyrics**. No developer account or client ID is needed.
 3. Select **Stack** or **Focus**, then **Show overlay**. Use **Timing** if a recording is consistently early or late.
 
-Live follows the [Windows media timeline](https://learn.microsoft.com/en-us/uwp/api/windows.media.control.globalsystemmediatransportcontrolssessiontimelineproperties) for Spotify desktop. It samples playback roughly twice a second and interpolates between updates. Active word effects refresh about 30 times per second. Windows must expose the playback position, song title, artist and duration. Browser playback and playback on a remote device are unsupported.
+Live follows the [Windows media timeline](https://learn.microsoft.com/en-us/uwp/api/windows.media.control.globalsystemmediatransportcontrolssessiontimelineproperties) for Spotify desktop. It samples playback roughly twice a second and interpolates between updates. Both editions draw active animations on Windows rendering events using the same playback timestamp for the preview and overlay. Actual frame rate depends on the display and system load. Windows must expose the playback position, song title, artist and duration. Browser playback and playback on a remote device are unsupported.
 
 After you enable Live, it sends the title and artist to [LRCLIB](https://lrclib.net/docs) for each new song without a local match. The duration and album are checked locally. It prefers the same album and rejects results more than 2.5 seconds off. Some recordings have no timed entry or may have inaccurate timing. **Retry lyrics** repeats the search. If no match is available, the player appears and you can import or time lyrics yourself.
 
@@ -41,7 +41,9 @@ UTF-8 works automatically. If a legacy LRC file fails to decode, select **简体
 | Karaoke | Show the line and emphasize the current word. |
 | Solo | Show only the current word. Use Focus to hide adjacent lines. |
 
-- Choose Pop, Rise, Fade, Bounce or Off. Animation time ranges from 100 to 800 ms. Word size ranges from 100% to 160% of the 18–84 px base size.
+- **Glide** slides text into place. **Wave** moves a crest of emphasis along the line. **Float** keeps the words moving gently between cues. Try Reveal with Glide, Karaoke with Wave, or Line with Float. Pop, Rise, Fade, Bounce and Off are also available. Glide is the default for a new profile. Existing selections are preserved.
+- Adjust **Motion strength** from 20% to 140% and **Animation time** from 100 to 800 ms. Fast cues shorten the transition to keep up with the words. The current word can grow from 100% to 160% of the 18–84 px base size.
+- Pausing holds the current pose. Playback corrections up to 300 ms are smoothed over a second while playing. Larger jumps, new tracks and local timeline seeks take effect immediately.
 - Solid uses the color on the Lyrics tab. Alternate cycles three colors across words. Gradient blends them horizontally, vertically or diagonally. Select a preset or click each of the three color buttons to edit it. Match screen color controls the middle color while enabled.
 - Enhanced LRC word markers drive playback when supplied. For ordinary LRC, Lyricify estimates pacing from the line duration and word lengths. This can drift from the vocals. Very long cues over 180 words fall back to line display.
 
@@ -100,9 +102,10 @@ On 64-bit Windows with .NET Framework 4.8 and PowerShell, run from this director
 ```powershell
 .\build.ps1
 .\build.ps1 -Test
+.\build.ps1 -PreviewMotion
 .\bin\Lyricify.exe
 ```
 
-No external packages are required. The test mode opens temporary windows, renders the app's own visuals to PNG under `bin`, checks the overlay flags and uses simulated Spotify and LRCLIB HTTP responses and temporary settings. It does not require an account or capture your desktop.
+No external packages are required. The test mode opens temporary windows, renders the app's own visuals to PNG under `bin`, checks the rendering clock and overlay flags, and uses simulated Spotify and LRCLIB HTTP responses and temporary settings. It does not require an account or capture your desktop. The optional `-PreviewMotion` switch creates a silent `bin\motion.gif` preview using the same lyric renderer.
 
 After building tests, the optional command `.\bin\LiveTests.exe --integration` verifies desktop media access locally and queries LRCLIB with a fixed test song. It never submits your actual track.

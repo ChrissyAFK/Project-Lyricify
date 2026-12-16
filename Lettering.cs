@@ -47,19 +47,44 @@ namespace Lyricify
             return stops.Select(x=>(Brush)new SolidColorBrush((Color)ColorConverter.ConvertFromString(x))).ToArray();
         }
 
-        internal struct Frame {public double Scale,Y,Opacity;}
-        public static Frame Animate(Settings s,long age)
+        internal struct Frame {public double Scale,X,Y,Opacity;}
+        internal static double Ease(double fraction)
         {
-            double t=Math.Min(1,Math.Max(0,age/(double)s.Transition));
-            double tail=(1-t)*(1-t);
+            double t=Math.Min(1,Math.Max(0,fraction));
+            return t*t*t*(10+t*(-15+6*t));
+        }
+
+        // Never let a slow effect cover the beginning of the following word.
+        internal static double Duration(Settings s,long span)
+        {
+            return Math.Max(1,Math.Min(s.Transition,span*.86));
+        }
+
+        public static Frame Animate(Settings s,double age,double duration=0)
+        {
+            if(duration<=0)duration=s.Transition;
+            double t=Math.Min(1,Math.Max(0,age/duration));
+            double u=Ease(t), tail=1-u;
+            double strength=s.Strength*.01, distance=s.Size*strength;
             var f=new Frame {Scale=1,Opacity=1};
-            if(t>=1 || s.Motion==0)return f;
+            if(s.Motion==0 || (t>=1 && s.Motion!=7))return f;
             switch(s.Motion)
             {
-                case 1: f.Scale=1-tail*Math.Cos(t*Math.PI*2)*.31;break;
-                case 2: f.Y=tail*s.Size*.43;f.Opacity=1-tail;break;
-                case 3: f.Opacity=1-tail;break;
-                case 4: f.Y=-Math.Abs(Math.Sin(2*Math.PI*t))*(1-t)*s.Size*.32;break;
+                case 1:
+                    f.Scale=1+strength*(t<.52?-.22+.29*Ease(t/.52):.07*(1-Ease((t-.52)/.48)));
+                    f.Opacity=1-.50*tail;break;
+                case 2: f.Y=tail*distance*.35;f.Opacity=u;break;
+                case 3: f.Opacity=1-Math.Min(1,strength)*tail;break;
+                case 4:
+                    double arc=Math.Sin(Math.PI*t);
+                    f.Y=-distance*.34*arc*arc*(.55+.45*Math.Cos(2*Math.PI*(t-.4)));break;
+                case 5: f.X=tail*distance*.55;f.Y=tail*distance*.07;f.Opacity=u;break;
+                case 6:
+                    double wave=Math.Sin(Math.PI*t);
+                    f.Y=-distance*.24*wave*wave;f.Opacity=.35+.65*Ease(t*2);break;
+                case 7:
+                    f.Y=distance*(.20*tail-.095*u*Math.Sin(2*Math.PI*age/(1400+4*s.Transition)));
+                    f.Opacity=.35+.65*u;break;
             }
             return f;
         }
@@ -75,6 +100,7 @@ namespace Lyricify
             public readonly ScaleTransform Zoom=new ScaleTransform();
             public readonly TranslateTransform Shift=new TranslateTransform();
             public readonly double Gap;
+            public double Expansion;
             public Token(Word w,Settings s,FontFamily family,bool eastAsian)
             {
                 Gap=w.Space?s.Size*.33:eastAsian?s.Size*.055:0;
@@ -96,7 +122,9 @@ namespace Lyricify
         Settings style;
         Brush[] paints;
         int current;
-        Lettering.Frame frame;
+        long time,start;
+        double duration,blend;
+        long settledUntil;
         double Extra {get{return style.Delivery==0?0:style.Emphasis*.01-1;}}
         internal int Current {get{return current;}}
 
@@ -105,6 +133,7 @@ namespace Lyricify
             if(cue!=next || styled)
             {
                 cue=next;style=s;paints=colors;
+                settledUntil=0;
                 Children.Clear();rows.Clear();
                 var face=EastAsian.Face(cue.Script,s);
                 tokens=cue.Words.Select(w=>new Token(w,s,face,cue.Script!=Script.Other)).ToArray();
@@ -113,24 +142,38 @@ namespace Lyricify
                 ClipToBounds=true;
                 InvalidateMeasure();
             }
-            long start;
+            else if(this.time<=time && time<settledUntil)return;
+            this.time=time;
             current=cue.WordAt(time,end,out start);
-            frame=Lettering.Animate(s,time-(s.Delivery==0?cue.Time:start));
+            bool whole=s.Delivery==0;
+            if(whole)start=cue.Time;
+            long stop=whole || current+1==tokens.Length?end:cue.Start(current+1,end);
+            duration=Lettering.Duration(s,stop-start);
+            blend=s.Motion==0 || whole?1:Lettering.Ease((time-start)/Math.Min(duration*.76,210));
+            settledUntil=s.Motion!=7 && time-start>=duration?stop:0;
             PaintFrame();
+        }
+
+        internal void Recolor(Brush[] colors)
+        {
+            paints=colors;
+            if(tokens!=null)InvalidateArrange();
         }
 
         protected override Size MeasureOverride(Size available)
         {
             if(tokens==null)return new Size();
             double width=0,height=0;
+            double room=style.Motion==5?style.Size*.55*style.Strength*.01:style.Motion==1?style.Size*.55:0;
+            double limit=Math.Max(1,available.Width-2*room);
             rows.Clear();
             Row row=null;
             for(int i=0;i<tokens.Length;i++)
             {
                 var t=tokens[i];
-                t.Label.Measure(new Size(available.Width/(1+Extra),double.PositiveInfinity));
+                t.Label.Measure(new Size(limit/(1+Extra),double.PositiveInfinity));
                 var size=t.Label.DesiredSize;
-                if(row==null || (style.Delivery!=3 && row.Width+t.Gap+size.Width+Math.Max(row.Widest,size.Width)*Extra>available.Width))
+                if(row==null || (style.Delivery!=3 && row.Width+t.Gap+size.Width+Math.Max(row.Widest,size.Width)*Extra>limit))
                 {
                     row=new Row {From=i};
                     rows.Add(row);
@@ -138,14 +181,15 @@ namespace Lyricify
                 row.To=i+1;
                 row.Widest=Math.Max(row.Widest,size.Width);
                 row.Width=style.Delivery==3?row.Widest:row.Width+size.Width+(row.From==i?0:t.Gap);
-                row.Height=Math.Max(row.Height,size.Height*(1+Extra));
+                double travel=style.Motion==0?0:style.Size*.34*style.Strength*.01;
+                row.Height=Math.Max(row.Height,size.Height*(1+Extra)+travel);
             }
             foreach(var r in rows)
             {
                 width=Math.Max(width,r.Width+r.Widest*Extra);
                 height+=r.Height;
             }
-            return new Size(width,height);
+            return new Size(width+room*2,height);
         }
 
         protected override Size ArrangeOverride(Size final)
@@ -161,7 +205,7 @@ namespace Lyricify
                     if(style.Delivery==3)x=(final.Width-size.Width)*.5;
                     t.Label.Arrange(new Rect(x,y+(r.Height-size.Height)*.5,size.Width,size.Height));
                     Brush brush=paints[i%paints.Length];
-                    if(style.Fill==2 && style.Delivery!=3 && r.Width>0 && size.Width>0)
+                    if(brush is LinearGradientBrush && style.Delivery!=3 && r.Width>0 && size.Width>0)
                     {
                         // Continue the gradient across word boundaries.
                         var g=((LinearGradientBrush)brush).Clone();
@@ -180,31 +224,99 @@ namespace Lyricify
             return final;
         }
 
-        void PaintFrame()
+        double OffsetFor(int index)
         {
-            double top=0,offset=0;
+            if(index<0 || style.Delivery==0 || RenderSize.Height<=0)return 0;
+            double top=0;
             foreach(var r in rows)
             {
-                if(style.Delivery!=0 && current>=r.From && current<r.To && RenderSize.Height>0)
-                    offset=Math.Max(0,top+r.Height-RenderSize.Height);
                 top+=r.Height;
+                if(index<r.To)return Math.Max(0,top-RenderSize.Height);
             }
+            return 0;
+        }
+
+        void PaintFrame()
+        {
+            if(rows.Count==0)return;
+            bool whole=style.Delivery==0, solo=style.Delivery==3, karaoke=style.Delivery==2;
+            double offset=OffsetFor(current)*blend+OffsetFor(current-1)*(1-blend);
+            var frame=Lettering.Animate(style,time-start,duration);
+            double age=time-start;
             foreach(var row in rows)
             {
-                bool here=row.From<=current && current<row.To;
-                double dx=here && style.Delivery!=3?tokens[current].Label.DesiredSize.Width*Extra*.5:0;
+                double total=0;
                 for(int i=row.From;i<row.To;i++)
                 {
                     var t=tokens[i];
-                    bool hot=i==current;
-                    bool animate=style.Delivery==0 || hot;
-                    bool visible=style.Delivery==0 || style.Delivery==2 || (style.Delivery==1?i<=current:hot);
-                    double alpha=style.Delivery==2 && !hot?(i<current?.69:.43):1;
-                    if(cue.Script!=Script.Other && alpha<1)alpha+=.13;
-                    t.Label.Opacity=visible?alpha*(animate?frame.Opacity:1):0;
-                    t.Zoom.ScaleX=t.Zoom.ScaleY=(hot?1+Extra:1)*(animate?frame.Scale:1);
-                    t.Shift.X=hot?0:(i<current?-dx:dx);
-                    t.Shift.Y=(animate?frame.Y:0)-offset;
+                    bool hot=i==current, old=i==current-1;
+                    double emphasis=hot?blend:old?1-blend:0;
+                    var motion=frame;
+                    if(style.Motion==6 && whole)
+                    {
+                        double delay=duration*.55*i/Math.Max(1,tokens.Length-1);
+                        motion=Lettering.Animate(style,age-delay,duration*.45);
+                    }
+                    double alpha=1,scale=1,x=0,y=0;
+                    if(karaoke)
+                    {
+                        double quiet=cue.Script==Script.Other?.43:.56;
+                        double past=quiet+.26;
+                        alpha=hot?quiet+(1-quiet)*blend:old?1-(1-past)*blend:i<current?past:quiet;
+                        // Begin from the exact idle pose, even when the nominal entrance fades from zero.
+                        scale=1+Extra*emphasis;
+                        if(hot)
+                        {
+                            scale*=1+(motion.Scale-1)*blend;
+                            double pulse=4*blend*(1-blend);
+                            y=style.Motion==2?-style.Size*.13*pulse*style.Strength*.01:motion.Y*blend;
+                            x=-motion.X*blend;
+                        }
+                    }
+                    else if(whole || hot)
+                    {
+                        alpha=motion.Opacity;scale=motion.Scale*(1+(solo?1:emphasis)*Extra);
+                        x=motion.X;y=motion.Y;
+                        if(!whole && style.Motion!=0)alpha*=Lettering.Ease(age/Math.Min(85,duration*.55));
+                    }
+                    else if(solo)
+                    {
+                        alpha=old?1-blend:0;
+                        scale=1+Extra;
+                        if(old && style.Motion!=0)
+                        {
+                            y=-style.Size*.27*blend;
+                            if(style.Motion==5)x=-style.Size*.40*blend;
+                        }
+                    }
+                    else if(i>current)alpha=0;
+                    else scale=1+Extra*emphasis;
+
+                    if(!whole && style.Motion==6 && !solo && (karaoke || i<=current))
+                    {
+                        double crest=current-1+blend;
+                        double d=Math.Abs(i-crest);
+                        y=d<1.5?-style.Size*.23*style.Strength*.01*(1-Lettering.Ease(d/1.5)):0;
+                    }
+                    if(!whole && style.Motion==7 && !solo)
+                    {
+                        double phase=(time-cue.Time)*2*Math.PI/(1400+4*style.Transition);
+                        y=-style.Size*.085*style.Strength*.01*Math.Sin(phase-i*.65);
+                    }
+                    t.Label.Opacity=Math.Max(0,Math.Min(1,alpha));
+                    t.Zoom.ScaleX=t.Zoom.ScaleY=scale;
+                    t.Shift.X=x;
+                    t.Shift.Y=y-offset;
+                    t.Expansion=solo?0:t.Label.DesiredSize.Width*Math.Max(0,scale-1);
+                    total+=t.Expansion;
+                }
+                // Split the changing width between neighbors. No measuring or line wrapping per frame.
+                double delta=-total*.5;
+                for(int i=row.From;i<row.To;i++)
+                {
+                    var t=tokens[i];
+                    t.Shift.X+=delta+t.Expansion*.5;
+                    delta+=t.Expansion;
                 }
             }
         }

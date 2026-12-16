@@ -125,8 +125,7 @@ namespace Lyricify
             {
                 title=track.Title;artist=track.Artist;
                 clock.Duration=track.Duration;
-                if(changed || track.Playing!=clock.Playing || Math.Abs(track.Position-clock.Now)>160)
-                    clock.Set(track.Position,track.Playing);
+                clock.Follow(track.Position,track.Playing,changed);
                 status.Text="Windows media   ·   "+(track.Playing?"Playing":"Paused")+"   ·   Spotify desktop";
                 if(changed && lyrics==null)Search(current,false);
             }

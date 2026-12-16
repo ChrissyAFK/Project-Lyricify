@@ -118,11 +118,12 @@ namespace Lyricify
                 var p=await current.Read();
                 if(closing||session!=current)return;
                 string newId=p==null?"":p.item.id;
-                if(newId!=trackId){trackId=newId;MatchLyrics();}
+                bool changed=newId!=trackId;
+                if(changed){trackId=newId;MatchLyrics();}
                 title=p==null?"Waiting for a track":p.item.name;
                 artist=p==null?"Spotify":p.item.By;
                 clock.Duration=p==null?0:p.item.duration_ms;
-                clock.Set(p==null?0:p.progress_ms.Value,p!=null&&p.is_playing);
+                clock.Follow(p==null?0:p.progress_ms.Value,p!=null&&p.is_playing,changed);
                 status.Text=p==null?"Spotify   ·   Start a track on an active device":p.is_playing?"Spotify   ·   Now playing":"Spotify   ·   Paused";
                 Render();
             }

@@ -22,7 +22,7 @@ namespace Lyricify
         readonly TextBlock timingHint=Label("",12,soft);
         Action<int> setFill;
         ComboBox direction;
-        Grid emphasis,duration;
+        Grid emphasis,duration,strength;
 
         void ValidateEffects()
         {
@@ -34,7 +34,8 @@ namespace Lyricify
                 s.Stops=(string[])Palettes[0].Clone();
             if(s.Fill<0||s.Fill>2)s.Fill=0;
             if(s.Delivery<0||s.Delivery>3)s.Delivery=0;
-            if(s.Motion<0||s.Motion>4)s.Motion=0;
+            if(s.Motion<0||s.Motion>7)s.Motion=0;
+            if(s.Strength<20||s.Strength>140)s.Strength=100;
             if(s.Direction<0||s.Direction>2)s.Direction=0;
             if(s.Transition<100||s.Transition>800)s.Transition=320;
             if(s.Emphasis<100||s.Emphasis>160)s.Emphasis=120;
@@ -99,6 +100,8 @@ namespace Lyricify
             emphasis.Opacity=emphasis.IsEnabled?1:.5;
             duration.IsEnabled=s.Motion!=0;
             duration.Opacity=duration.IsEnabled?1:.5;
+            strength.IsEnabled=duration.IsEnabled;
+            strength.Opacity=duration.Opacity;
         }
 
         sealed class OwnerHandle : Forms.IWin32Window
@@ -121,20 +124,22 @@ namespace Lyricify
         StackPanel EffectsPanel()
         {
             var pane=new StackPanel {Visibility=Visibility.Collapsed};
-            pane.Children.Add(Pair(Label("Word display",14,null,true),Label(""),39));
+            pane.Children.Add(Pair(Label("Word display",14,null,true),Label(""),34));
             pane.Children.Add(Choices(new[]{"Line","Reveal","Karaoke","Solo"},s.Delivery,i=>s.Delivery=i));
-            pane.Children.Add(Pair(Label("Animation",14,null,true),Label(""),37));
-            pane.Children.Add(Choices(new[]{"Off","Pop","Rise","Fade","Bounce"},s.Motion,i=>s.Motion=i));
+            pane.Children.Add(Pair(Label("Animation",14,null,true),Label(""),34));
+            pane.Children.Add(Choices(new[]{"Off","Pop","Rise","Fade","Bounce","Glide","Wave","Float"},s.Motion,i=>s.Motion=i,4));
             emphasis=Range("Word size",s.Emphasis,100,160,5,"%",v=>s.Emphasis=v);
             emphasis.Margin=new Thickness(0,4,0,0);
             duration=Range("Animation time",s.Transition,100,800,20," ms",v=>s.Transition=v);
-            pane.Children.Add(emphasis);pane.Children.Add(duration);
+            strength=Range("Motion strength",s.Strength,20,140,5,"%",v=>s.Strength=v);
+            emphasis.Height=duration.Height=strength.Height=35;
+            pane.Children.Add(emphasis);pane.Children.Add(duration);pane.Children.Add(strength);
             pane.Children.Add(new Border {Height=1,Background=ColorOf("#373742"),Margin=new Thickness(0,6,0,2)});
-            pane.Children.Add(Pair(Label("Text color",14,null,true),Label(""),36));
+            pane.Children.Add(Pair(Label("Text color",14,null,true),Label(""),30));
             var fill=Choices(new[]{"Solid","Alternate","Gradient"},s.Fill,i=>s.Fill=i);
             pane.Children.Add(fill);
             setFill=i=>((Button)((UniformGrid)fill.Child).Children[i]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            var row=new UniformGrid {Columns=Palettes.Length,Height=52};
+            var row=new UniformGrid {Columns=Palettes.Length,Height=45};
             var names=new[]{"Aurora","Sunset","Citrus","Glacier","Coral","Lilac"};
             for(int i=0;i<Palettes.Length;i++)
             {
@@ -158,8 +163,7 @@ namespace Lyricify
             direction=new ComboBox {ItemsSource=new[]{"Horizontal","Vertical","Diagonal"},SelectedIndex=s.Direction,Width=158,VerticalAlignment=VerticalAlignment.Center};
             direction.SelectionChanged+=delegate {s.Direction=direction.SelectedIndex;Changed();};
             pane.Children.Add(Pair(edit,direction,43));
-            pane.Children.Add(Label("Click a color to customize it.",12,soft));
-            timingHint.Margin=new Thickness(0,10,0,0);
+            timingHint.Margin=new Thickness(0,7,0,0);
             pane.Children.Add(timingHint);
             return pane;
         }

@@ -1,4 +1,4 @@
-param([switch]$Test)
+param([switch]$Test,[switch]$PreviewMotion)
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $framework = Join-Path $env:windir 'Microsoft.NET\Framework64\v4.0.30319'
@@ -14,6 +14,12 @@ $liveRefs = @("/reference:$framework\System.Runtime.dll","/reference:$framework\
     "/reference:$env:windir\System32\WinMetadata\Windows.Media.winmd","/reference:$env:windir\System32\WinMetadata\Windows.Foundation.winmd")
 & "$framework\csc.exe" @flags @refs @liveRefs /target:winexe /out:bin\LyricifyLive.exe @shared Live\*.cs
 if ($LASTEXITCODE) { throw 'Live build failed' }
+if ($PreviewMotion) {
+    & "$framework\csc.exe" @flags @refs /target:exe /out:bin\MotionPreview.exe /main:Lyricify.MotionPreview *.cs tests\MotionPreview.cs
+    if ($LASTEXITCODE) { throw 'Preview build failed' }
+    & .\bin\MotionPreview.exe
+    if ($LASTEXITCODE) { throw 'Preview render failed' }
+}
 if ($Test) {
     & "$framework\csc.exe" @flags @refs /target:exe /out:bin\Tests.exe /main:Lyricify.Tests *.cs tests\Tests.cs
     if ($LASTEXITCODE) { throw 'Test build failed' }

@@ -16,7 +16,7 @@ namespace Lyricify
         public string Typeface = "Segoe UI", ClientId = "";
         public int ScriptOverride;
         public int[] ScriptFonts = new int[3];
-        public int Delivery, Motion, Fill, Direction, Emphasis=120, Transition=320;
+        public int Delivery, Motion=5, Fill, Direction, Emphasis=120, Transition=320, Strength=100;
         public string[] Stops = {"#65F2FF","#B89AFF","#FF92CB"};
         public static readonly string[] Colors = {"#FFFFFF","#D2BCFF","#80E9FB","#8FF5C1","#FFDA8B","#FF9EBA"};
     }
@@ -71,6 +71,7 @@ namespace Lyricify
         readonly WordPanel words = new WordPanel();
         readonly ScaleTransform zoom = new ScaleTransform();
         readonly TranslateTransform slide = new TranslateTransform();
+        readonly TranslateTransform stackMotion = new TranslateTransform();
         Brush[] paints;
         bool styled,refreshFonts;
         int lastIndex=-2;
@@ -88,6 +89,7 @@ namespace Lyricify
 
         public Caption()
         {
+            TextOptions.SetTextHintingMode(this,TextHintingMode.Animated);
             CornerRadius=new CornerRadius(16);
             Padding=new Thickness(24,15,24,16);
             rail=new Border { Width=300, Height=4, CornerRadius=new CornerRadius(2), Margin=new Thickness(0,12,0,0),
@@ -99,6 +101,7 @@ namespace Lyricify
             transforms.Children.Add(zoom);transforms.Children.Add(slide);
             active.RenderTransformOrigin=new Point(.5,.5);
             active.RenderTransform=transforms;
+            content.RenderTransform=stackMotion;
             words.Visibility=Visibility.Collapsed;
             content.Children.Add(below);
             content.Children.Add(rail);
@@ -107,12 +110,12 @@ namespace Lyricify
 
         public void StyleText(Settings s, Brush color)
         {
+            TextOptions.SetTextHintingMode(this,s.Motion==0?TextHintingMode.Fixed:TextHintingMode.Animated);
             Background=new SolidColorBrush(Color.FromArgb((byte)(s.Opacity*2.55),9,9,22));
             content.Effect=s.Shadow ? shadow : null;
             active.FontSize=s.Size;
             active.MaxHeight=s.Size*4.4;
-            paints=Lettering.Paints(s,color);
-            active.Foreground=progress.Background=paints[0];
+            Recolor(s,color);
             styled=refreshFonts=true;
             above.FontSize=below.FontSize=Math.Max(16,s.Size*.57);
             above.Opacity=.72; below.Opacity=.85;
@@ -121,14 +124,21 @@ namespace Lyricify
             below.Margin=new Thickness(0,6,0,0);
         }
 
-        public void Update(Settings s,Lyrics lyrics,Timeline clock,string title,string artist,string sourceName)
+        public void Recolor(Settings s,Brush color)
+        {
+            paints=Lettering.Paints(s,color);
+            active.Foreground=progress.Background=paints[0];
+            words.Recolor(paints);
+        }
+
+        public void Update(Settings s,Lyrics lyrics,long t,long duration,string title,string artist,string sourceName)
         {
             bool player = s.Mode==2 || lyrics==null;
-            long t=clock.Now;
             long ms=t+s.Offset;
             int i=player?-1:lyrics.At(ms);
             Cue cue=i<0?null:lyrics.Lines[i];
             var currentLyrics=player?null:lyrics;
+            bool individual=cue!=null && cue.Words.Length>0 && cue.Words.Length<=180 && (s.Delivery!=0 || s.Fill==1 || s.Motion==6);
             if(refreshFonts || lastIndex!=i || lastLyrics!=currentLyrics || (player && (lastTitle!=title || lastArtist!=artist)))
             {
                 active.FontFamily=EastAsian.Face(player?EastAsian.Detect(title):lyrics.Language(i),s);
@@ -137,47 +147,41 @@ namespace Lyricify
                 below.FontFamily=EastAsian.Face(player?EastAsian.Detect(artist):lyrics.Language(i+1),s,true);
                 lastTitle=title;lastArtist=artist;lastIndex=i;lastLyrics=currentLyrics;
                 refreshFonts=false;
+                active.Visibility=individual?Visibility.Collapsed:Visibility.Visible;
+                words.Visibility=individual?Visibility.Visible:Visibility.Collapsed;
+                above.Visibility=below.Visibility=player||s.Mode==1?Visibility.Visible:Visibility.Collapsed;
+                rail.Visibility=player?Visibility.Visible:Visibility.Collapsed;
+                above.Text=player?sourceName:s.Mode==1?lyrics.Line(i-1):"";
+                below.Text=player?artist:s.Mode==1?lyrics.Line(i+1):"";
+                active.Text=player?title:cue==null||cue.Text.Length==0?"•  •  •":cue.Text;
+                active.Opacity=content.Opacity=1;zoom.ScaleX=zoom.ScaleY=1;
+                stackMotion.Y=slide.X=slide.Y=0;
             }
-            bool individual=cue!=null && cue.Words.Length>0 && cue.Words.Length<=180 && (s.Delivery!=0 || s.Fill==1);
-            active.Visibility=individual?Visibility.Collapsed:Visibility.Visible;
-            words.Visibility=individual?Visibility.Visible:Visibility.Collapsed;
-            if(!individual)
+            if(player){progress.Width=300.0*t/Math.Max(1,duration);return;}
+            if(cue==null || cue.Text.Length==0)return;
+            long next=i+1<lyrics.Lines.Length?lyrics.Lines[i+1].Time:duration;
+            long age=ms-cue.Time;
+            double length=Lettering.Duration(s,next-cue.Time);
+            if(s.Motion!=0)
             {
-                active.Opacity=1;zoom.ScaleX=zoom.ScaleY=1;slide.Y=0;
+                double enter=Lettering.Ease(age/Math.Min(length,270));
+                double leave=i+1==lyrics.Lines.Length?0:1-Lettering.Ease((next-ms)/Math.Min(length*.42,145));
+                stackMotion.Y=s.Motion==3?0:s.Size*s.Strength*.0018*((s.Mode==1?1-enter:0)-leave);
+                content.Opacity=(.58+.42*enter)*(1-.7*leave);
             }
-            if(player)
+            if(individual)
             {
-                above.Text=sourceName;
-                active.Text=title;
-                below.Text=artist;
-                progress.Width = 300.0*t/Math.Max(1,clock.Duration);
+                long end=i+1<lyrics.Lines.Length?next:Math.Min(duration,cue.Time+Math.Max(2200,cue.Words.Length*950L));
+                words.ShowCue(cue,ms,end,s,paints,styled);
+                styled=false;
             }
             else
             {
-                above.Text=s.Mode==1?lyrics.Line(i-1):"";
-                below.Text=s.Mode==1?lyrics.Line(i+1):"";
-                if(individual)
-                {
-                    // Avoid stretching the final words over a long instrumental outro.
-                    long end=i+1<lyrics.Lines.Length?lyrics.Lines[i+1].Time:
-                        Math.Min(clock.Duration,cue.Time+Math.Max(2200,cue.Words.Length*950L));
-                    words.ShowCue(cue,ms,end,s,paints,styled);
-                    styled=false;
-                }
-                else
-                {
-                    active.Text=cue==null||cue.Text.Length==0?"•  •  •":cue.Text;
-                    if(cue!=null && cue.Text.Length>0)
-                    {
-                        var motion=Lettering.Animate(s,ms-cue.Time);
-                        zoom.ScaleX=zoom.ScaleY=motion.Scale;
-                        slide.Y=motion.Y;
-                        active.Opacity=motion.Opacity;
-                    }
-                }
+                var motion=Lettering.Animate(s,age,length);
+                zoom.ScaleX=zoom.ScaleY=motion.Scale;
+                slide.X=motion.X;slide.Y=motion.Y;
+                active.Opacity=motion.Opacity;
             }
-            above.Visibility=below.Visibility=player||s.Mode==1?Visibility.Visible:Visibility.Collapsed;
-            rail.Visibility=player?Visibility.Visible:Visibility.Collapsed;
         }
     }
 

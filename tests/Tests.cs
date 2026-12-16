@@ -128,6 +128,87 @@ namespace Lyricify
             Check(Lettering.Animate(settings,65).Y<0 && Lettering.Animate(settings,320).Y==0,"Bounce");
         }
 
+        static void TestFluidMotion()
+        {
+            var settings=new Settings {Delivery=2,Motion=5,Size=32,Emphasis=135};
+            var words=new WordPanel();
+            var cue=new Lyrics("[00:00]<00:00>Longer <00:00.600>one <00:00.800>three").Lines[0];
+            var ink=new Brush[]{Brushes.White};
+            Action<long> frame=t=>{
+                words.ShowCue(cue,t,1500,settings,ink,false);
+                words.Measure(new Size(720,300));words.Arrange(new Rect(words.DesiredSize));
+            };
+            frame(599);
+            var labels=words.Children.Cast<TextBlock>().ToArray();
+            Func<int,double> zoom=i=>((ScaleTransform)((TransformGroup)labels[i].RenderTransform).Children[0]).ScaleX;
+            Func<int,double> offset=i=>((TranslateTransform)((TransformGroup)labels[i].RenderTransform).Children[1]).X;
+            double before=offset(2);
+            frame(600);
+            Check(Math.Abs(before-offset(2))<.01 && Math.Abs(zoom(0)-1.35)<.001,"Continuous handoff at word boundary");
+            frame(665);
+            Check(zoom(0)>1 && zoom(1)>1 && zoom(0)<1.35 && zoom(1)<1.35,"Simultaneous easing");
+            double halfway=offset(2);
+            Check(labels[0].Opacity<1 && labels[1].Opacity>.43 && labels[1].Opacity<1,"Crossfade");
+            frame(799);
+            Check(Math.Abs(zoom(1)-1.35)<.001 && zoom(0)==1,"Fast words settle in time");
+            frame(665);
+            Check(Math.Abs(offset(2)-halfway)<.0001,"Backward seek restores exact pose");
+            frame(665);
+            Check(Math.Abs(offset(2)-halfway)<.0001,"Paused pose remains stable");
+            Check(Lettering.Animate(settings,65).X>0 && Lettering.Animate(settings,320).X==0,"Glide");
+            settings.Motion=6;
+            Check(Lettering.Animate(settings,160).Y<0 && Lettering.Animate(settings,320).Y==0,"Wave");
+            settings.Motion=7;
+            Check(Math.Abs(Lettering.Animate(settings,500).Y-Lettering.Animate(settings,1500).Y)>1,"Float continues after entrance");
+            settings.Motion=0;
+            Check(Lettering.Animate(settings,0).Scale==1 && Lettering.Animate(settings,0).Opacity==1,"Motion off");
+            for(int motion=1;motion<=7;motion++)
+            {
+                settings.Motion=motion;
+                bool bounded=true;
+                for(int t=0;t<=1200;t+=3)
+                {
+                    var f=Lettering.Animate(settings,t);
+                    bounded&=f.Opacity>=0 && f.Opacity<=1 && f.Scale>.5 && f.Scale<1.25 && Math.Abs(f.Y)<32;
+                }
+                Check(bounded,"Bounded motion "+motion);
+            }
+            Check(Timeline.Interpolate(1000,500,-200)==1400 && Timeline.Interpolate(1000,1100,-200)==1900,"Small corrections ease into playback");
+            var timeline=new Timeline();
+            timeline.Set(5000,true);timeline.Follow(2100,true,false);
+            Check(timeline.Now>=2100 && timeline.Now<2400,"Large seek takes effect immediately");
+            timeline.Follow(3333,false,false);
+            Check(!timeline.Playing && timeline.Now==3333,"Pause snaps to the supplied position");
+        }
+
+        static void TestDisplayClock(Studio studio)
+        {
+            Click(studio,"Effects");Click(studio,"Karaoke");Click(studio,"Float");
+            studio.Toggle();
+            var overlay=Application.Current.Windows.OfType<Overlay>().Single();
+            overlay.UpdateLayout();
+            var words=Find<WordPanel>(overlay).Single();
+            var preview=Find<WordPanel>(studio).Single();
+            var samples=new HashSet<double>();
+            var loop=new DispatcherFrame();
+            var timeout=new DispatcherTimer {Interval=TimeSpan.FromMilliseconds(650)};
+            timeout.Tick+=delegate {loop.Continue=false;};
+            bool aligned=true;
+            EventHandler tick=delegate {
+                if(words.Children.Count==0 || preview.Children.Count==0)return;
+                var first=(TextBlock)words.Children[0];
+                samples.Add(((TranslateTransform)((TransformGroup)first.RenderTransform).Children[1]).Y);
+                aligned&=words.Current==preview.Current;
+            };
+            CompositionTarget.Rendering+=tick;
+            try {timeout.Start();Dispatcher.PushFrame(loop);}
+            finally {timeout.Stop();CompositionTarget.Rendering-=tick;}
+            Console.WriteLine("Distinct positions in 650 ms: "+samples.Count);
+            Check(samples.Count>=3 && aligned,"Rendering clock advances both visible captions in sync");
+            studio.Toggle();
+            Click(studio,"Line");Click(studio,"Off");Click(studio,"Lyrics");
+        }
+
         static void TestScripts(Studio studio,string folder)
         {
             Check(EastAsian.Detect("夏の終わり")==Script.Japanese,"Japanese kana");
@@ -265,10 +346,12 @@ namespace Lyricify
                 Network(temp).GetAwaiter().GetResult();
                 var app=App.Create();
                 TestWords();
+                TestFluidMotion();
                 var studio=new Studio(temp);
                 studio.Show();
                 studio.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{}));
                 Capture(studio,"preview");
+                TestDisplayClock(studio);
                 TestScripts(studio,temp);
                 TestEffects(studio,temp);
                 Click(studio,"Placement");

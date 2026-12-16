@@ -29,7 +29,7 @@ namespace Lyricify
             return lo-1;
         }
 
-        long Start(int i,long end)
+        internal long Start(int i,long end)
         {
             var w=Words[i];
             var last=w.End??end;
@@ -156,12 +156,34 @@ namespace Lyricify
     internal sealed class Timeline
     {
         readonly Stopwatch watch = new Stopwatch();
-        long position;
+        long position,correction;
         public long Duration = 45000;
         public bool Playing { get { return watch.IsRunning; } }
-        public long Now { get { return Math.Min(Duration, position + watch.ElapsedMilliseconds); } }
+        public long Now { get { return Math.Min(Duration, Interpolate(position,watch.ElapsedMilliseconds,correction)); } }
+
+        internal static long Interpolate(long origin,long elapsed,long drift)
+        {
+            // Correct network jitter over the next second without reversing the clock.
+            return origin+elapsed+drift*Math.Min(1000,elapsed)/1000;
+        }
+
+        public void Follow(long target,bool playing,bool changed)
+        {
+            long local=Now;
+            long delta=target-local;
+            if(changed || !playing || !Playing || Math.Abs(delta)>300 || local>=Duration)
+            {
+                Set(target,playing);
+                return;
+            }
+            position=local;
+            correction=Math.Abs(delta)<16?0:delta;
+            watch.Restart();
+        }
+
         public void Set(long ms, bool play)
         {
+            correction=0;
             position = Math.Max(0, Math.Min(Duration, ms));
             watch.Reset();
             if (play) watch.Start();

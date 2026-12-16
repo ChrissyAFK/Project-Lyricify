@@ -53,6 +53,8 @@ namespace Lyricify
         partial void LocalLyricsCleared();
         string trackId="", title="", artist="", currentLrc="";
         bool updating, closing, polling, registered, sampling;
+        bool rendering;
+        long lastDraw=-1;
         IntPtr hwnd;
         DateTime nextSample,nextRead;
         Color? sample;
@@ -61,6 +63,8 @@ namespace Lyricify
 
         void Initialize()
         {
+            StateChanged+=delegate {Render();};
+            IsVisibleChanged+=delegate {if(!closing)Render();};
             SourceInitialized+=delegate {
                 hwnd=new WindowInteropHelper(this).Handle;
                 int darkMode=1;
@@ -71,6 +75,7 @@ namespace Lyricify
             };
             Closed+=delegate {
                 closing=true;
+                SetRendering(false);
                 save.Stop();timer.Stop();
                 if(registered) Native.UnregisterHotKey(hwnd,1);
                 if(session!=null) session.Dispose();
@@ -83,7 +88,7 @@ namespace Lyricify
                 if(!sampling && s.Adaptive && overlay!=null && overlay.IsVisible && DateTime.UtcNow>=nextSample)
                     SampleColor();
                 if(session==null && clock.Playing && clock.Now>=clock.Duration) clock.Set(0,true);
-                Render();
+                Render(true);
             };
             Demo();
             ApplyStyle();
@@ -132,9 +137,15 @@ namespace Lyricify
 
         void ApplyStyle(bool reposition=true)
         {
-            RefreshEffects();
-            if(reposition)RefreshScriptSamples();
             Brush color=s.Adaptive && sample.HasValue?new SolidColorBrush(sample.Value):ColorOf(Settings.Colors[s.Palette]);
+            if(!reposition)
+            {
+                preview.Recolor(s,color);
+                if(overlay!=null)overlay.Text.Recolor(s,color);
+                return;
+            }
+            RefreshEffects();
+            RefreshScriptSamples();
             for(int i=0;i<swatches.Length;i++)
             {
                 swatches[i].IsEnabled=!s.Adaptive;
@@ -163,7 +174,12 @@ namespace Lyricify
 
         internal void Toggle()
         {
-            if(overlay==null) overlay=new Overlay();
+            if(overlay==null)
+            {
+                overlay=new Overlay();
+                // Show() may synchronously trigger a rendering pass during HWND creation.
+                overlay.Text.StyleText(s,ColorOf(Settings.Colors[s.Palette]));
+            }
             if(overlay.IsVisible){overlay.Hide();sample=null;}
             else overlay.Show();
             ApplyStyle(); Render(); UpdateButton();
@@ -171,11 +187,37 @@ namespace Lyricify
 
         static string Time(long ms) { return (ms/60000)+":"+((ms/1000)%60).ToString("00"); }
 
-        void Render()
+        void SetRendering(bool enabled)
+        {
+            if(rendering==enabled)return;
+            rendering=enabled;
+            if(enabled)CompositionTarget.Rendering+=DrawFrame;
+            else CompositionTarget.Rendering-=DrawFrame;
+        }
+
+        void DrawFrame(object sender,EventArgs args)
+        {
+            long now=clock.Now;
+            if(!closing && now!=lastDraw)DrawLyrics(now);
+        }
+
+        void DrawLyrics(long now)
+        {
+            lastDraw=now;
+            string label=session!=null?RemoteLabel:"LOCAL PREVIEW";
+            if(WindowState!=WindowState.Minimized)
+                preview.Update(s,lyrics,now,clock.Duration,title,artist,label);
+            if(overlay!=null && overlay.IsVisible)
+                overlay.Text.Update(s,lyrics,now,clock.Duration,title,artist,label);
+        }
+        static readonly string RemoteLabel=SourceName.ToUpperInvariant();
+
+        void Render(bool timerTick=false)
         {
             updating=true;
-            int tick=clock.Playing && lyrics!=null && s.Mode!=2 && (s.Motion!=0 || s.Delivery!=0)?33:100;
-            if(timer.Interval.TotalMilliseconds!=tick)timer.Interval=TimeSpan.FromMilliseconds(tick);
+            bool visible=(IsVisible && WindowState!=WindowState.Minimized) || (overlay!=null && overlay.IsVisible);
+            SetRendering(!closing && visible && clock.Playing && clock.Now<clock.Duration
+                && lyrics!=null && s.Mode!=2 && (s.Motion!=0 || s.Delivery!=0));
             bool remote=session!=null;
             song.Text=title; by.Text=artist;
             elapsed.Text=Time(clock.Now);end.Text=Time(clock.Duration);
@@ -190,9 +232,8 @@ namespace Lyricify
                 var glyph=clock.Playing?"\uE769":"\uE768";
                 if((play.Tag as string)!=glyph){play.Content=Glyph(glyph,18,dark);play.Tag=glyph;play.ToolTip=clock.Playing?"Pause preview":"Play preview";}
             }
-            preview.Update(s,lyrics,clock,title,artist,remote?SourceName.ToUpperInvariant():"LOCAL PREVIEW");
+            if(!timerTick || !rendering)DrawLyrics(clock.Now);
             TimingHint();
-            if(overlay!=null && overlay.IsVisible) overlay.Text.Update(s,lyrics,clock,title,artist,remote?SourceName.ToUpperInvariant():"LOCAL PREVIEW");
             updating=false;
         }
 

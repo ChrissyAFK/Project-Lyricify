@@ -164,9 +164,9 @@ namespace Lyricify
             return box;
         }
 
-        Border Choices(string[] names,int initial,Action<int> change)
+        Border Choices(string[] names,int initial,Action<int> change,int columns=0)
         {
-            var group=new UniformGrid { Columns=names.Length };
+            var group=new UniformGrid { Columns=columns==0?names.Length:columns };
             Action<int> choose=index=>{
                 for(int i=0;i<names.Length;i++)
                 {
