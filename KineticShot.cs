@@ -7,8 +7,7 @@ using System.Windows.Media;
 
 namespace Lyricify
 {
-    // A separate vector scene for the transparent desktop window. No independent
-    // animation clocks: a seek, loop, or pause always resolves to the same frame.
+    // A vector scene with lyric timing and an optional transient motion signal.
     internal sealed partial class KineticShot
     {
         internal const double W=800,H=280;
@@ -62,6 +61,12 @@ namespace Lyricify
         Shape context;
         long now,pageStart,pageEnd,lineEnd,wordStart,wordEnd;
         double energy,phase,inTime,exit;
+        Rhythm rhythm;
+        internal void React(Rhythm signal)
+        {
+            rhythm=signal;
+            energy=options.Energy*.01*(1+.18*rhythm.Drive+.08*rhythm.Accent);
+        }
         int first,last,hot;
         internal int Scene {get;private set;}
         internal int ActiveWord {get{return hot;}}
@@ -280,7 +285,7 @@ namespace Lyricify
             var art=layout[hot-first].Art;
             double t=WordPhase(),a=Out(t),dir=(hot&1)==0?1:-1;
             double hit=Math.Sin(Math.PI*t)*(1-t)*energy;
-            double zoom=1-.44*(1-a)*energy+.14*hit+.035*phase;
+            double zoom=1-.44*(1-a)*energy+.14*hit+.035*phase+.045*rhythm.Accent;
             double scale=Fit(art.Width,art.Height,565,134)*zoom;
             double y=153+energy*(1-a)*79-15*hit-26*exit;
             double x=400+dir*energy*((1-a)*125-14*hit+9*(phase-.5));
@@ -290,7 +295,7 @@ namespace Lyricify
             for(int n=2;n>=1;n--)
             {
                 double lag=1-Out(t/(1+.38*n));
-                double offset=n*energy*(10+lag*26);
+                double offset=n*energy*(10+lag*26+rhythm.Accent*7);
                 Draw(dc,art,x+dir*offset,y+offset*.85,scale,accent,.46/n,tilt+dir*lag*9,2.4);
             }
             if(hot>first && t<.68)
@@ -321,10 +326,11 @@ namespace Lyricify
                 double dir=p.Y>140?-1:1;
                 double x=p.X+dir*energy*(1-f)*145;
                 double y=p.Y+dir*energy*exit*70;
+                if(p.Index==hot)y-=rhythm.Accent*6;
                 var accent=Accent(p.Index);
                 double t=WordPhase();
                 double wipe=p.Index<hot?1:p.Index==hot?Out(t*1.7):0;
-                double h=Math.Min(105,p.Height+17),w=p.Width+13;
+                double h=Math.Min(105,p.Height+17+rhythm.Accent*8),w=p.Width+13;
                 double u=p.Index==hot?1-Ease((t-.5)*2):0;
                 if(p.Index==hot)
                 {
@@ -370,11 +376,11 @@ namespace Lyricify
                 double trail=(1-a)*energy;
                 double arc=Math.Sin(q*4.1+drift);
                 double focus=p.Index==hot?beat:p.Index==hot-1?1-beat:0;
-                double wave=energy*(arc*14-20*focus);
+                double wave=energy*(arc*(14+6*rhythm.Sway)-(20+10*rhythm.Accent)*focus);
                 double x=p.X+(q-.5)*trail*210+Math.Sin(q*Math.PI)*energy*exit*68;
                 double y=146+wave+origin*trail*122-45*exit;
                 double roll=energy*(Math.Cos(q*4.1+drift)*5+origin*(1-a)*73-22*exit);
-                double scale=p.Scale*(.5+.5*a);
+                double scale=p.Scale*(.5+.5*a)*(1+.065*focus*rhythm.Accent);
                 Brush accent=Accent(p.Index);
                 double alpha=.18+.82*Ease(a);
                 if(trail>.03)Draw(dc,p.Art,x,y+origin*trail*32,scale,accent,alpha*.6,roll,1.6);

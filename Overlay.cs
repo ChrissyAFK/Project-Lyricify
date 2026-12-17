@@ -19,6 +19,7 @@ namespace Lyricify
         public int Delivery, Motion=5, Fill, Direction, Emphasis=120, Transition=320, Strength=100;
         public int Kinetic, Energy=90, Pace=380;
         public int Camera, TravelTime=720;
+        public int BeatMode=1, Response=90, Tempo=120;
         public bool ArtFonts=true, KineticBacking;
         public string[] Stops = {"#65F2FF","#B89AFF","#FF92CB"};
         public static readonly string[] Colors = {"#FFFFFF","#D2BCFF","#80E9FB","#8FF5C1","#FFDA8B","#FF9EBA"};
@@ -205,7 +206,7 @@ namespace Lyricify
             Stage.Recolor(s,color);
         }
 
-        public void Draw(Settings s,Lyrics lyrics,long now,long duration,string title,string artist,string label)
+        public void Draw(Settings s,Lyrics lyrics,long now,long duration,string title,string artist,string label,Rhythm rhythm)
         {
             bool kinetic=s.Kinetic>0 && s.Mode!=2 && lyrics!=null;
             if(kinetic!=(Stage.Visibility==Visibility.Visible))
@@ -213,7 +214,7 @@ namespace Lyricify
                 Stage.Visibility=kinetic?Visibility.Visible:Visibility.Collapsed;
                 Text.Visibility=kinetic?Visibility.Collapsed:Visibility.Visible;
             }
-            if(kinetic)Stage.Seek(lyrics,now+s.Offset,duration);
+            if(kinetic)Stage.Seek(lyrics,now+s.Offset,duration,rhythm);
             else Text.Update(s,lyrics,now,duration,title,artist,label);
         }
         public Overlay()

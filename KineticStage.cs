@@ -4,14 +4,19 @@ using System.Windows.Media;
 
 namespace Lyricify
 {
-    // Two cached vector compositions share a camera. Only playback time determines
-    // the pose, including on the first frame after a seek into a transition.
+    // Playback time selects the lyric. The optional beat grid biases camera timing
+    // without moving either lyric boundary.
     internal sealed class KineticStage : FrameworkElement
     {
         KineticShot current=new KineticShot(), adjacent=new KineticShot();
         KineticShot outgoing,incoming;
         Settings options;
         Brush backing;
+        Rhythm rhythm;
+        long lockedBoundary=long.MinValue;
+        double timingBias,speed;
+        internal double BeatOffset {get{return timingBias;}}
+        internal double CameraZoom {get{return 1+.063*rhythm.Accent+.013*rhythm.Sway;}}
         internal int Scene {get{return current.Scene;}}
         internal int ActiveWord {get{return current.ActiveWord;}}
         internal int FirstWord {get{return current.FirstWord;}}
@@ -32,6 +37,7 @@ namespace Lyricify
             var b=new SolidColorBrush(Color.FromArgb((byte)(s.Opacity*2.55),9,9,22));
             b.Freeze();backing=b;
             current.Configure(s,color);adjacent.Configure(s,color);
+            lockedBoundary=long.MinValue;rhythm=new Rhythm();
             outgoing=incoming=null;
             InvalidateVisual();
         }
@@ -41,14 +47,17 @@ namespace Lyricify
             current.Recolor(s,color);adjacent.Recolor(s,color);InvalidateVisual();
         }
 
-        internal void Seek(Lyrics lyrics,long ms,long duration)
+        internal void Seek(Lyrics lyrics,long ms,long duration,Rhythm signal=default(Rhythm))
         {
             if(options==null)return;
+            rhythm=options.Kinetic==1?signal:new Rhythm();
+            current.React(rhythm);adjacent.React(rhythm);
             int index=lyrics.At(ms);
             var line=index<0?null:lyrics.Lines[index];
             Move=0;Travel=0;outgoing=incoming=null;
             if(line==null || line.Words.Length==0)
             {
+                lockedBoundary=long.MinValue;
                 if(current.Scene!=0){current.Reset();adjacent.Reset();InvalidateVisual();}
                 return;
             }
@@ -73,6 +82,7 @@ namespace Lyricify
                     Connect(current,adjacent,ms,half);
                 }
             }
+            if(Move==0)lockedBoundary=long.MinValue;
             InvalidateVisual();
         }
 
@@ -88,9 +98,21 @@ namespace Lyricify
             if(radius<1 || Math.Abs(ms-b.Start)>radius)return;
             outgoing=a;incoming=b;
             Move=options.Camera==0?1+a.Number%3:options.Camera;
-            // A single smooth curve on both sides keeps velocity continuous.
-            double t=.5+.5*(ms-b.Start)/radius;
-            Travel=t*t*(3-2*t);
+            // Lock once per crossing. Changes to the detected tempo mid-move
+            // cannot send the camera backwards or change lyric timestamps.
+            if(lockedBoundary!=b.Start)
+            {
+                lockedBoundary=b.Start;
+                double limit=Math.Min(110,radius*.32);
+                double nearest=rhythm.Nearest(b.Start-ms);
+                timingBias=Math.Max(-limit,Math.Min(limit,nearest))*rhythm.Confidence*Math.Min(1,rhythm.Amount);
+                speed=Math.Min(1,rhythm.Drive);
+            }
+            double x=(ms-b.Start)/radius;
+            double offset=timingBias/radius;
+            double t=.5+.5*(x-offset)/(1-x*offset);
+            double smooth=t*t*(3-2*t);
+            Travel=smooth+(Lettering.Ease(t)-smooth)*speed;
         }
 
         protected override void OnRender(DrawingContext dc)
@@ -100,19 +122,27 @@ namespace Lyricify
             dc.PushTransform(new TranslateTransform((ActualWidth-KineticShot.W*fit)/2,(ActualHeight-KineticShot.H*fit)/2));
             dc.PushTransform(new ScaleTransform(fit,fit));
             if(options.KineticBacking)dc.DrawRoundedRectangle(backing,null,new Rect(6,9,788,262),26,26);
+            if(rhythm.Amount>0)
+            {
+                var camera=Matrix.Identity;
+                camera.ScaleAt(CameraZoom,CameraZoom,400,140);
+                camera.RotateAt(rhythm.Sway*1.45,400,140);
+                camera.Translate(4*rhythm.Sway,-4.5*rhythm.Accent);
+                dc.PushTransform(new MatrixTransform(camera));
+            }
             if(Move==0)current.DrawScene(dc);
             else
             {
                 double t=Travel;
                 double bend=Math.Sin(Math.PI*t);
                 double dir=(outgoing.Number&1)==0?1:-1;
-                double power=options.Energy/100.0;
+                double power=options.Energy/100.0*(1+.25*rhythm.Drive+.16*rhythm.Accent);
                 if(Move==1)
                 {
                     // The next type plane approaches from behind the current word.
                     // Zoom about its ink, then pass the departing strokes at the edges.
                     var pivot=outgoing.Focus;
-                    double depth=1.7+.75*power;
+                    double depth=1.7+.75*power+.18*rhythm.Accent;
                     double near=Math.Exp(depth*t),far=Math.Exp(depth*(t-1));
                     double roll=dir*power*bend*10;
                     double x=(400-pivot.X)*(near-1);
@@ -132,11 +162,12 @@ namespace Lyricify
                 {
                     // Rotate around a shared point below the words, like a page
                     // of type fixed to the rim of a wheel.
-                    double scale=1-.55*bend;
+                    double scale=1-(.55-.055*rhythm.Accent)*bend;
                     Turn(dc,outgoing,dir*t,scale,1-Lettering.Ease((t-.52)/.48));
                     Turn(dc,incoming,dir*(t-1),scale,Lettering.Ease(t/.48));
                 }
             }
+            if(rhythm.Amount>0)dc.Pop();
             dc.Pop();dc.Pop();
         }
 

@@ -69,7 +69,7 @@ namespace Lyricify
                     double solid=1-Ease(Math.Abs(d)/.54);
                     for(int ring=3;ring>0;ring--)
                     {
-                        double expansion=1+ring*(.095+.04*wave)*energy;
+                        double expansion=1+ring*(.095+.04*wave+.045*rhythm.Accent)*energy;
                         Draw(dc,art,x,y,scale*expansion,accent,solid*(.48-.11*ring),tilt,1.6);
                     }
                     Draw(dc,art,x,y,scale,accent,solid,tilt);
@@ -94,12 +94,12 @@ namespace Lyricify
                 double depth=Math.Cos(theta);
                 double z=1/(1+.65*(1-depth));
                 double y=140+Math.Sin(theta)*132*z+(1-entry)*78;
-                double scale=Fit(art.Width,art.Height,554,92)*z;
+                double scale=Fit(art.Width,art.Height,554,92)*z*(1+.062*rhythm.Accent*(1-Ease(Math.Abs(d))));
                 double stretch=Math.Max(.06,depth);
                 Draw(dc,art,400,y,scale,Paper,1-Ease(Math.Abs(d)/1.67),0,0,stretch);
                 Draw(dc,art,400,y,scale,Accent(i),1-Ease(Math.Abs(d)),0,0,stretch);
             }
-            double spread=energy*9*Math.Sin(phase*Math.PI);
+            double spread=energy*9*Math.Sin(phase*Math.PI)+rhythm.Accent*16;
             for(int side=-1;side<=1;side+=2)
             {
                 double x=400+side*(316+spread);
@@ -125,12 +125,12 @@ namespace Lyricify
                 var art=layout[i-first].Art;
                 double u=Ease(distance);
                 double turn=d<0?-1:1;
-                double angle=turn*90*u;
+                double angle=turn*(90+rhythm.Sway*4)*u;
                 double x=centerX+turn*(311*u+75*Math.Max(0,distance-1));
                 double y=centerY-8*u+64*(1-entry);
                 double normal=Fit(art.Width,art.Height,527,130);
                 double small=Fit(art.Width,art.Height,175,47);
-                double scale=(normal+(small-normal)*u)*(1-.33*Math.Sin(Math.PI*u));
+                double scale=(normal+(small-normal)*u)*(1-.33*Math.Sin(Math.PI*u))*(1+.04*rhythm.Accent*(1-u));
                 double alpha=1-Ease(distance-1);
                 Draw(dc,art,x,y,scale,Paper,alpha*(1-.34*u),angle);
                 Draw(dc,art,x,y,scale,Accent(i),alpha*(1-u),angle);

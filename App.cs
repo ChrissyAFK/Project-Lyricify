@@ -76,6 +76,7 @@ namespace Lyricify
             Closed+=delegate {
                 closing=true;
                 SetRendering(false);
+                if(meter!=null)meter.Dispose();
                 save.Stop();timer.Stop();
                 if(registered) Native.UnregisterHotKey(hwnd,1);
                 if(session!=null) session.Dispose();
@@ -208,7 +209,7 @@ namespace Lyricify
             if(WindowState!=WindowState.Minimized)
                 preview.Update(s,lyrics,now,clock.Duration,title,artist,label);
             if(overlay!=null && overlay.IsVisible)
-                overlay.Draw(s,lyrics,now,clock.Duration,title,artist,label);
+                overlay.Draw(s,lyrics,now,clock.Duration,title,artist,label,BeatAt(now));
         }
         static readonly string RemoteLabel=SourceName.ToUpperInvariant();
 
@@ -216,6 +217,7 @@ namespace Lyricify
         {
             updating=true;
             bool visible=(IsVisible && WindowState!=WindowState.Minimized) || (overlay!=null && overlay.IsVisible);
+            UpdateBeatSource();
             SetRendering(!closing && visible && clock.Playing && clock.Now<clock.Duration
                 && lyrics!=null && s.Mode!=2 && (s.Motion!=0 || s.Delivery!=0 ||
                     (s.Kinetic!=0 && overlay!=null && overlay.IsVisible)));

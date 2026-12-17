@@ -94,7 +94,9 @@ namespace Lyricify
             for(int n=0;n<360;n++)
             {
                 int t=n*40+9120;
-                stage.Seek(lyrics,t,28800);
+                // Visual test grid only. No audio is generated or read.
+                double intensity=.16+.78*(1-Math.Cos(t*Math.PI/3600))*.5;
+                stage.Seek(lyrics,t,28800,Rhythm.Grid(t,70,480,intensity,1.12));
                 surface.Measure(new Size(width,height));
                 surface.Arrange(new Rect(0,0,width,height));surface.UpdateLayout();
                 var image=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);

@@ -65,8 +65,9 @@ namespace Lyricify
         Button show,connect,play,prev,next,import,reset,open,adaptive,timeLyrics,export;
         bool placing;
 
-        public Studio(string data)
+        public Studio(string data,IBeatSource beatSource=null)
         {
+            meter=beatSource;
             folder=data;
             Directory.CreateDirectory(folder);
             settingsFile=Path.Combine(folder,"settings.json");

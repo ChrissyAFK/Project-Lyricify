@@ -221,6 +221,36 @@ namespace Lyricify
             return pixels;
         }
 
+        static void TestBeatCamera()
+        {
+            var taps=new Taps();
+            taps.Add(20);taps.Add(520);taps.Add(1020);
+            Check(taps.Add(1520)==120 && taps.Anchor==1520,"Manual tempo and phase");
+            Check(taps.Add(1550)==0 && taps.Anchor==1520,"Tap debouncing");
+            var source=new Lyrics("[00:00]First line\n[00:02]Next line\n[00:05]End");
+            var stage=new KineticStage();
+            var s=new Settings{Kinetic=1,Camera=1};
+            stage.Configure(s,Brushes.White);
+            var beat=Rhythm.Grid(1520,taps.Anchor,500,.90,1);
+            stage.Seek(source,1520,6000,beat);
+            Check(stage.CameraZoom>1.04 && beat.Hit==1,"Beat camera accent");
+            double high=stage.CameraZoom;
+            stage.Seek(source,1520,6000,Rhythm.Grid(1520,taps.Anchor,500,.12,1));
+            Check(stage.CameraZoom<high,"Intensity changes camera scale");
+            stage.Seek(source,1800,6000,Rhythm.Grid(1800,taps.Anchor,500,.90,1));
+            Check(Math.Abs(stage.BeatOffset-20)<.01,"Transition targets nearby beat");
+            stage.Seek(source,2000,6000,Rhythm.Grid(2000,2120,500,.9,1));
+            Check(stage.Scene==3 && stage.Travel<.5 && Math.Abs(stage.BeatOffset-20)<.01,"Lyric time unchanged and transition lock stable");
+            stage.Seek(source,2020,6000,Rhythm.Grid(2020,taps.Anchor,500,.9,1));
+            Check(Math.Abs(stage.Travel-.5)<.001,"Midpoint on beat");
+            stage.Configure(s,Brushes.White);
+            stage.Seek(source,2000,6000,Rhythm.Grid(2000,2200,500,.9,1));
+            Check(Math.Abs(stage.BeatOffset)<=110,"Bound transition offset");
+            s.Kinetic=2;stage.Configure(s,Brushes.White);
+            stage.Seek(source,1520,6000,beat);
+            Check(stage.CameraZoom==1,"No beat motion outside Director");
+        }
+
         static void TestCamera()
         {
             var stage=new KineticStage {Width=400,Height=140};
@@ -459,6 +489,7 @@ namespace Lyricify
                 TestWords();
                 TestFluidMotion();
                 TestCamera();
+                TestBeatCamera();
                 var studio=new Studio(temp);
                 studio.Show();
                 studio.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{}));

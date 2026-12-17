@@ -89,9 +89,7 @@ namespace Lyricify
             panel.Children.Add(travel);panel.Children.Add(movement);panel.Children.Add(entrance);
             panel.Children.Add(Pair(Row(Label("Preset fonts  ",13),Switch(s.ArtFonts,v=>s.ArtFonts=v)),
                 Row(Label("Backdrop  ",13),Switch(s.KineticBacking,v=>s.KineticBacking=v)),41));
-            var hint=Label("Visible on the desktop overlay in Focus or Stack. The studio preview keeps your classic effects.",12,soft);
-            hint.TextWrapping=TextWrapping.Wrap;hint.LineHeight=17;hint.Margin=new Thickness(0,3,0,0);
-            panel.Children.Add(hint);
+            panel.Children.Add(BeatControls());
             return panel;
         }
     }

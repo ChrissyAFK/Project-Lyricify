@@ -28,6 +28,15 @@ namespace Lyricify
             public MediaTrack Track;
             internal override Task<MediaTrack> Read(){return Task.FromResult(Track);}
         }
+        sealed class MockMeter : IBeatSource
+        {
+            internal bool Active;
+            internal int Resets;
+            public void Enable(bool running,bool reset){Active=running;if(reset)Resets++;}
+            public string Status {get{return "Meter ready";}}
+            public Rhythm Read(){return Active?Rhythm.Grid(0,0,500,.87,1):new Rhythm();}
+            public void Dispose(){Active=false;}
+        }
         sealed class MockLookup : HttpMessageHandler
         {
             internal int Calls;
@@ -70,7 +79,8 @@ namespace Lyricify
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(app.Dispatcher));
             var folder=Path.Combine(Path.GetTempPath(),"LyricifyLiveTests-"+Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
-            var ui=new Studio(folder);
+            var meter=new MockMeter();
+            var ui=new Studio(folder,meter);
             ui.Show();
             var mock=new MockLookup();
             var track=new MediaTrack {Title="Night sky",Artist="Test Artist",Album="Testing",Duration=130000,Position=5100};
@@ -104,9 +114,44 @@ namespace Lyricify
             Find<Button>(ui,b=>b.Content as string=="Kinetic").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Find<Button>(ui,b=>System.Windows.Automation.AutomationProperties.GetName(b)=="Director").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(hud.Stage.IsVisible && hud.Stage.ActiveWord==1,"Live kinetic lyrics");
+            Exception failure=null;
+            ui.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(()=>{
+                var dialog=app.Windows.OfType<Window>().Single(w=>w.Title=="Director beat sync");
+                try
+                {
+                    Check(Text(dialog).Any(t=>t.Contains("Windows volume meter")),"Auto selected by default");
+                    Find<Button>(dialog,b=>b.Content as string=="Manual").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    dialog.UpdateLayout();
+                    var slider=Find<Slider>(dialog,x=>x.Maximum==200);
+                    Check(slider.IsVisible,"Manual tempo control");
+                    slider.Value=140;
+                    dialog.UpdateLayout();
+                    Check(Text(dialog).Contains("140 BPM"),"Manual BPM updates");
+                    var frame=new RenderTargetBitmap((int)dialog.ActualWidth,(int)dialog.ActualHeight,96,96,PixelFormats.Pbgra32);
+                    var art=new DrawingVisual();
+                    using(var dc=art.RenderOpen())dc.DrawRectangle(new VisualBrush(dialog),null,new Rect(0,0,dialog.ActualWidth,dialog.ActualHeight));
+                    frame.Render(art);
+                    var capture=new PngBitmapEncoder();capture.Frames.Add(BitmapFrame.Create(frame));
+                    using(var file=File.Create("bin/beat-sync.png"))capture.Save(file);
+                    Find<Button>(dialog,b=>b.Content as string=="Auto").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                }
+                catch(Exception e){failure=e;}
+                finally {dialog.Close();}
+            }));
+            Find<Button>(ui,b=>b.Content as string=="Beat sync  ›").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if(failure!=null)throw failure;
+            Check(!meter.Active,"No metering during pause");
+            track.Playing=true;ui.Follow(track);
+            Check(meter.Active && hud.Stage.CameraZoom>1,"Director connects live meter to camera");
+            ui.Toggle();Check(!meter.Active,"Hidden overlay stops metering");
+            ui.Toggle();Check(meter.Active,"Visible overlay resumes metering");
+            int resets=meter.Resets;
             track.Position=5300;ui.Follow(track);
+            Check(meter.Resets>resets,"Seek clears transient history");
             Check(hud.Stage.Scene==3 && mock.Calls==1,"Live scene follows seeks without lookup");
             Find<Button>(ui,b=>b.Content as string=="Classic").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(!meter.Active,"Classic restores meter idle state");
+            track.Playing=false;ui.Follow(track);
             Find<Button>(ui,b=>b.Content as string=="Effects").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             foreach(string name in new[]{"Line","Off","Solid"})
                 Find<Button>(ui,b=>name.Equals(b.Content)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -126,6 +171,31 @@ namespace Lyricify
             Check(Text(hud).Contains("Local override"),"ignore stale result");
             ui.Close();
             File.Delete(local);File.Delete(Path.Combine(folder,"settings.json"));Directory.Delete(folder);
+        }
+
+        static void TestBeats()
+        {
+            // Synthetic level readings only. These tests never access the sound device.
+            foreach(int spacing in new[]{375,500,625,750})
+            {
+                var detector=new BeatTracker();
+                for(int time=0;time<=spacing*12;time+=15)
+                    detector.Sample(time,time%spacing<45?.82:.13);
+                var state=detector.Read(spacing*12+32);
+                Console.WriteLine("Spacing {0} ms · detected {1:F1} · hit {2:F2} · confidence {3:F2}",spacing,state.Period,state.Hit,state.Confidence);
+                Check(Math.Abs(state.Period-spacing)<=15,"Estimated spacing "+spacing+" got "+state.Period);
+                Check(state.Confidence>.50 && state.Hit>.60,"Onset and confidence");
+                Check(Math.Abs(state.Nearest(spacing-32))<25,"Beat phase");
+                detector.Sample(spacing*12+500,0);
+                Check(detector.Read(spacing*12+530).Level==0 && detector.Read(spacing*12+530).Period==0,"Silence releases motion");
+            }
+            var steady=new BeatTracker();
+            for(int i=0;i<2000;i+=20)steady.Sample(i,.025);
+            var quiet=steady.Read(2000);
+            Check(quiet.Hit==0 && quiet.Period==0,"No phantom tempo");
+            for(int i=2000;i<3000;i+=20)steady.Sample(i,.93);
+            Check(steady.Read(3000).Level>quiet.Level+.25,"Higher levels drive more motion");
+            Check(steady.Read(3800).Hit==0 && steady.Read(3800).Level==0,"Stale source");
         }
 
         static async Task TestLookup()
@@ -166,18 +236,42 @@ namespace Lyricify
             }
         }
 
+        static void CheckWindowsMeter()
+        {
+            using(var reader=new MeterReader())
+            {
+                reader.Enable(true,true);
+                var watch=System.Diagnostics.Stopwatch.StartNew();
+                int active=0,locked=0;
+                double max=0;
+                while(watch.ElapsedMilliseconds<12000)
+                {
+                    Thread.Sleep(25);
+                    var r=reader.Read();
+                    if(r.Level>0)active++;
+                    if(r.Bpm>0)locked++;
+                    max=Math.Max(max,r.Hit);
+                }
+                Console.WriteLine("Meter status {0}. Active readings {1}, tempo estimates {2}, strongest pulse {3:F2}",reader.Status,active,locked,max);
+                reader.Enable(false,false);
+                Check(reader.Read().Level==0 && reader.Read().Period==0,"Meter clears after stop");
+            }
+        }
+
         [STAThread]
         public static int Main(string[] args)
         {
             try
             {
                 if(args.Contains("--integration")){Integration().GetAwaiter().GetResult();return 0;}
+                if(args.Contains("--meter")){CheckWindowsMeter();return 0;}
                 Check(MediaClock.IsDesktopPlayer("Spotify.exe") && MediaClock.IsDesktopPlayer("SpotifyAB.SpotifyMusic_test!Spotify") && !MediaClock.IsDesktopPlayer("browser.exe"),"desktop filter");
                 var now=DateTimeOffset.UtcNow;
                 Check(MediaTrack.Estimate(3000,90000,true,now.AddSeconds(-4),now)==7000,"elapsed");
                 Check(MediaTrack.Estimate(3000,90000,false,now.AddSeconds(-4),now)==3000,"pause");
                 Check(MediaTrack.Estimate(89000,90000,true,now.AddSeconds(-4),now)==90000,"clamp");
                 TestLookup().GetAwaiter().GetResult();
+                TestBeats();
                 RunUI();
                 Console.WriteLine("Passed {0} live checks",passed);return 0;
             }
