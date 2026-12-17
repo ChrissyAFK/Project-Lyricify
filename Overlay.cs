@@ -18,6 +18,7 @@ namespace Lyricify
         public int[] ScriptFonts = new int[3];
         public int Delivery, Motion=5, Fill, Direction, Emphasis=120, Transition=320, Strength=100;
         public int Kinetic, Energy=90, Pace=380;
+        public int Camera, TravelTime=720;
         public bool ArtFonts=true, KineticBacking;
         public string[] Stops = {"#65F2FF","#B89AFF","#FF92CB"};
         public static readonly string[] Colors = {"#FFFFFF","#D2BCFF","#80E9FB","#8FF5C1","#FFDA8B","#FF9EBA"};

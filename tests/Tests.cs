@@ -209,6 +209,71 @@ namespace Lyricify
             Click(studio,"Line");Click(studio,"Off");Click(studio,"Lyrics");
         }
 
+        static byte[] DirectorFrame(KineticStage stage,Lyrics lyrics,int time)
+        {
+            stage.Seek(lyrics,time,16000);
+            stage.Measure(new Size(400,140));
+            stage.Arrange(new Rect(0,0,400,140));stage.UpdateLayout();
+            var target=new RenderTargetBitmap(400,140,96,96,PixelFormats.Pbgra32);
+            target.Render(stage);
+            byte[] pixels=new byte[400*140*4];
+            target.CopyPixels(pixels,400*4,0);
+            return pixels;
+        }
+
+        static void TestCamera()
+        {
+            var stage=new KineticStage {Width=400,Height=140};
+            var s=new Settings {Kinetic=1,Fill=2,Shadow=false};
+            var lyrics=new Lyrics("[00:00]Into the afterglow\n[00:02]Catch the last light\n[00:04]Under the stars\n"+
+                "[00:06]霓虹照亮夜空\n[00:08]明日へ行こう\n[00:10]We fly home\n[00:12]Begin again\n[00:14]");
+            for(int path=0;path<=3;path++)
+            {
+                s.Camera=path;stage.Configure(s,Brushes.White);
+                for(int n=1;n<=6;n++)
+                {
+                    int time=n*2000;
+                    var before=DirectorFrame(stage,lyrics,time-1);
+                    var center=DirectorFrame(stage,lyrics,time);
+                    var after=DirectorFrame(stage,lyrics,time+1);
+                    Check(stage.Move==(path==0?(n-1)%3+1:path),"Expected camera move");
+                    long diff=0,ink=0;
+                    for(int j=3;j<before.Length;j+=4)
+                    {
+                        ink+=center[j];
+                        diff+=Math.Abs(after[j]-before[j]);
+                    }
+                    Check(ink>255*200,"Nonempty transition at "+time+" path "+path);
+                    Check(diff<ink*.5,"Continuous boundary at "+time+" path "+path+" delta "+diff/(double)ink);
+                    stage.Seek(lyrics,125,16000);
+                    var seek=DirectorFrame(stage,lyrics,time);
+                    Check(center.SequenceEqual(seek) && stage.Travel==.5,"Exact midpoint after backward seek");
+                    Check(seek.SequenceEqual(DirectorFrame(stage,lyrics,time)),"Stable paused camera frame");
+                }
+            }
+            stage.Seek(lyrics,13950,16000);
+            Check(stage.Move==0,"No transition into an instrumental gap");
+            stage.Seek(lyrics,14000,16000);
+            Check(stage.ShapeCount==0 && stage.Move==0,"Clear both shots during the gap");
+            var quick=new Lyrics("[00:00]One\n[00:00.180]Two\n[00:00.340]Three\n[00:00.520]");
+            stage.Seek(quick,260,520);
+            Check(stage.Scene==3 && stage.Move==0,"Rapid cue has a readable hold");
+            stage.Seek(quick,340,520);
+            Check(stage.Move==3 && stage.Travel==.5,"Short transition at rapid cue");
+            var pages=new Lyrics("[00:00]A B C D E F G H I J\n[00:10]");
+            stage.Seek(pages,5000,10000);
+            Check(stage.FirstWord==5 && stage.Travel==.5,"Camera across an internal page boundary");
+            var late=new Lyrics("[00:00]Before\n[00:02]<00:02.50>After");
+            stage.Seek(late,1999,5000);
+            Check(stage.Move==0,"Respect a delayed first word");
+            for(int style=5;style<=7;style++)
+            {
+                s.Kinetic=style;stage.Configure(s,Brushes.White);
+                var pixels=DirectorFrame(stage,lyrics,2000);
+                Check(stage.Scene==style && stage.Move==0 && pixels.Any(x=>x>0),"Fixed scene "+style);
+            }
+        }
+
         static void TestKinetic(Studio studio,string folder)
         {
             string file=Path.Combine(folder,"Midnight.lrc");
@@ -236,9 +301,16 @@ namespace Lyricify
             Check(stage.ShapeCount==0,"Clear lyric gaps");
             seek.Value=15550;
             Check(stage.LastWord==15 && stage.FirstWord>0,"Long line paging");
-            Check(stage.Scene==2,"Instrumental gaps do not skip a scene");
+            Check(stage.Scene==5,"Instrumental gaps do not skip a scene");
             seek.Value=820;
             Check(stage.Scene==2 && stage.ActiveWord==1 && stage.FirstWord==0,"Backward seek");
+            Click(studio,"Push");seek.Value=3000;
+            Check(stage.Move==1 && stage.Travel==.5,"Push control");
+            Click(studio,"Turn");Check(stage.Move==3,"Turn control");
+            Click(studio,"Auto");
+            choose("Tunnel");Check(stage.Scene==5,"Manual Tunnel");
+            choose("Reel");Check(stage.Scene==6,"Manual Reel");
+            choose("Axis");Check(stage.Scene==7,"Manual Axis");
             choose("Cutout");Check(stage.Scene==3,"Manual selection");
             choose("Cascade");Check(stage.Scene==4,"Manual cascade");
             Click(studio,"Lyrics");Click(studio,"Player");
@@ -386,6 +458,7 @@ namespace Lyricify
                 var app=App.Create();
                 TestWords();
                 TestFluidMotion();
+                TestCamera();
                 var studio=new Studio(temp);
                 studio.Show();
                 studio.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{}));

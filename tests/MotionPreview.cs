@@ -83,14 +83,18 @@ namespace Lyricify
             var surface=new Border {Width=width,Height=height,Child=stage,Background=Paint("#151520")};
             var s=new Settings {Kinetic=1,Fill=2,Energy=100,Pace=460,Shadow=false};
             stage.Configure(s,Paint("#B89AFF"));
-            var lyrics=new Lyrics("[00:00]<00:00>Into <00:00.67>the <00:01.10>afterglow\n"+
-                "[00:02.40]<00:02.40>Catch <00:03.15>the <00:03.60>last <00:04.13>light\n"+
-                "[00:05.00]<00:05.00>Over <00:05.84>the <00:06.35>horizon\n[00:07.60]");
+            // Duplicate the cycle so the loop includes a real camera move at the seam.
+            var lyrics=new Lyrics("[00:00][00:14.40]Into the afterglow\n"+
+                "[00:02.40][00:16.80]Catch the last light\n"+
+                "[00:04.80][00:19.20]Over the horizon\n"+
+                "[00:07.20][00:21.60]Through the stars\n"+
+                "[00:09.60][00:24.00]Turning into dawn\n"+
+                "[00:12.00][00:26.40]We fly home\n[00:28.80]");
             var gif=new GifBitmapEncoder();
-            for(int n=0;n<190;n++)
+            for(int n=0;n<360;n++)
             {
-                int t=(n*40+1660)%7600;
-                stage.Seek(lyrics,t,7600);
+                int t=n*40+9120;
+                stage.Seek(lyrics,t,28800);
                 surface.Measure(new Size(width,height));
                 surface.Arrange(new Rect(0,0,width,height));surface.UpdateLayout();
                 var image=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);

@@ -1,381 +1,162 @@
 using System;
-using System.Collections.Generic;
-using System.Globalization;
-using System.Linq;
 using System.Windows;
 using System.Windows.Media;
 
 namespace Lyricify
 {
-    // A separate vector scene for the transparent desktop window. No independent
-    // animation clocks: a seek, loop, or pause always resolves to the same frame.
+    // Two cached vector compositions share a camera. Only playback time determines
+    // the pose, including on the first frame after a seek into a transition.
     internal sealed class KineticStage : FrameworkElement
     {
-        internal const double W=800,H=280;
-        static readonly Brush Paper=Frozen("#FFFDF9"), Ink=Frozen("#10101B");
-        static readonly Brush Shade=Frozen("#A6000010");
-        static Brush Frozen(string hex)
-        {
-            var brush=new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
-            brush.Freeze();return brush;
-        }
-        static double Clamp(double v){return Math.Max(0,Math.Min(1,v));}
-        static double Ease(double v){return Lettering.Ease(v);}
-        static double Out(double v){return 1-Math.Pow(1-Clamp(v),4);}
-        static double Fit(double width,double height,double targetW,double targetH)
-        {
-            return Math.Min(targetW/Math.Max(1,width),targetH/Math.Max(1,height));
-        }
-
-        internal sealed class Shape
-        {
-            public readonly Geometry Path;
-            public readonly double Width,Height,Advance;
-            public Shape(string text,Typeface face)
-            {
-                var fmt=new FormattedText(text,CultureInfo.InvariantCulture,FlowDirection.LeftToRight,face,100,Paper,1.0);
-                var path=fmt.BuildGeometry(new Point());
-                var b=path.Bounds;
-                Advance=Math.Max(1,fmt.WidthIncludingTrailingWhitespace);
-                if(b.IsEmpty){Path=Geometry.Empty;Width=Advance;Height=80;return;}
-                Width=b.Width;Height=b.Height;
-                var group=new GeometryGroup {FillRule=FillRule.Nonzero};
-                group.Children.Add(path);
-                group.Transform=new TranslateTransform(-b.X-b.Width/2,-b.Y-b.Height/2);
-                group.Freeze();Path=group;
-            }
-        }
-
-        sealed class Part
-        {
-            public int Index;
-            public double X,Y,Scale,Width,Height;
-            public Shape Art;
-        }
-        readonly List<Part> layout=new List<Part>();
-        readonly Dictionary<string,Shape> shapes=new Dictionary<string,Shape>();
+        KineticShot current=new KineticShot(), adjacent=new KineticShot();
+        KineticShot outgoing,incoming;
         Settings options;
-        Brush[] paints;
         Brush backing;
-        Typeface face;
-        Cue cue;
-        Shape context;
-        long now,pageStart,pageEnd,lineEnd,wordStart,wordEnd;
-        double energy,phase,inTime,exit;
-        int first,last,hot;
-        internal int Scene {get;private set;}
-        internal int ActiveWord {get{return hot;}}
-        internal int FirstWord {get{return first;}}
-        internal int LastWord {get{return last;}}
-        internal int ShapeCount {get{return shapes.Count;}}
+        internal int Scene {get{return current.Scene;}}
+        internal int ActiveWord {get{return current.ActiveWord;}}
+        internal int FirstWord {get{return current.FirstWord;}}
+        internal int LastWord {get{return current.LastWord;}}
+        internal int ShapeCount {get{return current.ShapeCount;}}
+        internal int Move {get;private set;}
+        internal double Travel {get;private set;}
 
         public KineticStage()
         {
-            IsHitTestVisible=false;ClipToBounds=true;
+            IsHitTestVisible=false;
+            ClipToBounds=true;
         }
 
         public void Configure(Settings s,Brush color)
         {
-            options=s;cue=null;
-            energy=s.Energy/100.0;
+            options=s;
             var b=new SolidColorBrush(Color.FromArgb((byte)(s.Opacity*2.55),9,9,22));
             b.Freeze();backing=b;
-            Recolor(s,color);
+            current.Configure(s,color);adjacent.Configure(s,color);
+            outgoing=incoming=null;
+            InvalidateVisual();
         }
 
         public void Recolor(Settings s,Brush color)
         {
-            paints=Lettering.Paints(s,color);
-            InvalidateVisual();
-        }
-
-        Brush Accent(int index){return paints[Math.Max(0,index)%paints.Length];}
-
-        Shape Type(string text)
-        {
-            Shape result;
-            if(!shapes.TryGetValue(text,out result))shapes[text]=result=new Shape(text,face);
-            return result;
-        }
-
-        string WordText(int index)
-        {
-            string text=cue.Words[index].Text;
-            return options.ArtFonts?text.ToUpperInvariant():text;
+            current.Recolor(s,color);adjacent.Recolor(s,color);InvalidateVisual();
         }
 
         internal void Seek(Lyrics lyrics,long ms,long duration)
         {
+            if(options==null)return;
             int index=lyrics.At(ms);
-            var next=index>=0?lyrics.Lines[index]:null;
-            if(next==null || next.Words.Length==0 || options==null)
+            var line=index<0?null:lyrics.Lines[index];
+            Move=0;Travel=0;outgoing=incoming=null;
+            if(line==null || line.Words.Length==0)
             {
-                if(cue!=null || layout.Count!=0){cue=null;layout.Clear();shapes.Clear();InvalidateVisual();}
+                if(current.Scene!=0){current.Reset();adjacent.Reset();InvalidateVisual();}
                 return;
             }
-            long end=index+1<lyrics.Lines.Length?lyrics.Lines[index+1].Time:duration;
-            long lastTime=index+1<lyrics.Lines.Length?end:Math.Min(duration,next.Time+Math.Max(2200,next.Words.Length*950L));
-            if(next==cue && ms==now && lastTime==lineEnd)return;
-            int word=next.WordAt(ms,lastTime,out wordStart);
-            int scene=options.Kinetic==1?next.PhraseNumber%3+2:options.Kinetic;
-            if(cue!=next || Scene!=scene || lastTime!=lineEnd || Math.Max(0,word)<first || word>=last)
+            if(!current.Contains(line,ms) && adjacent.Contains(line,ms))
             {
-                Scene=scene;cue=next;lineEnd=lastTime;
-                BuildPage(Math.Max(0,word),end);
+                var swap=adjacent;adjacent=current;current=swap;
             }
-            hot=word;now=ms;
-            wordEnd=hot+1<cue.Words.Length?cue.Start(hot+1,lineEnd):pageEnd;
-            if(hot<0)wordStart=cue.Time;
-            double span=Math.Max(1,pageEnd-pageStart);
-            phase=Clamp((ms-pageStart)/span);
-            inTime=Math.Max(1,Math.Min(options.Pace,span*.48));
-            exit=1-Ease((pageEnd-ms)/Math.Min(inTime*.53,165));
+            current.Seek(lyrics,ms,duration);
+            if(options.Kinetic==1 && current.ActiveWord>=0)
+            {
+                // Each half is bounded independently by its own page and by the
+                // sung word at the cut. Short cues can never overlap two moves.
+                double half=options.TravelTime*.5;
+                if(current.Joined && ms-current.Start<Window(current,true,half))
+                {
+                    adjacent.Seek(lyrics,current.Start-1,duration);
+                    Connect(adjacent,current,ms,half);
+                }
+                else if(current.Continues && current.End-ms<=Window(current,false,half))
+                {
+                    adjacent.Seek(lyrics,current.End,duration);
+                    Connect(current,adjacent,ms,half);
+                }
+            }
             InvalidateVisual();
         }
 
-        void BuildPage(int index,long end)
+        static double Window(KineticShot shot,bool entering,double half)
         {
-            // Short phrases keep type legible on narrow screens, including unspaced lyrics.
-            int count=cue.Script==Script.Other?7:12;
-            int pages=(cue.Words.Length+count-1)/count;
-            int pageSize=(cue.Words.Length+pages-1)/pages;
-            first=(index/pageSize)*pageSize;
-            last=Math.Min(first+pageSize,cue.Words.Length);
-            pageStart=first==0?cue.Time:cue.Start(first,lineEnd);
-            pageEnd=last==cue.Words.Length?end:cue.Start(last,lineEnd);
-            shapes.Clear();layout.Clear();
-            var family=EastAsian.Face(cue.Script,options);
-            if(options.ArtFonts)
-            {
-                Script language=EastAsian.Resolve(cue.Script,options);
-                if(language==Script.Other)
-                    family=Lettering.Family(Scene==2?"Anton":Scene==3?"Bungee":"Segoe UI Black");
-                else if(options.ScriptFonts[(int)language-1]==0 && language==Script.Japanese)
-                    family=EastAsian.Regional(language,Scene==2?"Dela Gothic One":"Zen Maru Gothic");
-            }
-            face=new Typeface(family,FontStyles.Normal,options.ArtFonts?FontWeights.Normal:EastAsian.Weight(options,family),FontStretches.Normal);
-            string text="";
-            for(int i=first;i<last;i++)
-            {
-                if(i>first && cue.Words[i].Space)text+=" ";
-                text+=WordText(i);
-                layout.Add(new Part {Index=i,Art=Type(WordText(i))});
-            }
-            context=new Shape(text,new Typeface(EastAsian.Face(cue.Script,options,true),FontStyles.Normal,FontWeights.Bold,FontStretches.Normal));
-            if(Scene==3)LayoutCutout();
-            if(Scene==4)LayoutCascade();
+            return Math.Min(half,Math.Min((shot.End-shot.Start)*.35,shot.EdgeDuration(entering)*.68));
         }
 
-        void LayoutCutout()
+        void Connect(KineticShot a,KineticShot b,long ms,double half)
         {
-            // Balance two rows by measured ink width rather than character count.
-            double total=layout.Sum(x=>x.Art.Width+23),width=0,best=double.MaxValue;
-            int cut=layout.Count;
-            for(int i=1;i<layout.Count;i++)
-            {
-                width+=layout[i-1].Art.Width+23;
-                double diff=Math.Abs(width-total*.48);
-                if(diff<best){cut=i;best=diff;}
-            }
-            for(int r=0;r<2;r++)
-            {
-                var row=layout.Skip(r==0?0:cut).Take(r==0?cut:layout.Count-cut).ToArray();
-                if(row.Length==0)continue;
-                double gap=cue.Script==Script.Other?24:9;
-                double w=row.Sum(a=>a.Art.Width)+gap*(row.Length-1);
-                double scale=Fit(w,row.Max(a=>a.Art.Height),650,layout.Count==1?148:r==0?78:91);
-                double x=(800-w*scale)/2+(layout.Count==1?0:r==0?-22:22);
-                foreach(var p in row)
-                {
-                    p.Scale=scale;p.Width=p.Art.Width*scale;p.Height=p.Art.Height*scale;
-                    p.X=x+p.Width/2;p.Y=layout.Count==1?140:r==0?91:189;
-                    x+=p.Width+gap*scale;
-                }
-            }
-        }
-
-        void LayoutCascade()
-        {
-            var words=layout.ToArray();
-            layout.Clear();
-            double x=0;
-            foreach(var part in words)
-            {
-                if(part.Index>first && cue.Words[part.Index].Space)x+=26;
-                string text=WordText(part.Index);
-                var glyphs=StringInfo.GetTextElementEnumerator(text);
-                // Preserve joined scripts and ligatures where splitting breaks shaping.
-                bool intact=System.Text.RegularExpressions.Regex.IsMatch(text,@"[\u0590-\u0dff\u200d]") || text.Length>42;
-                while(glyphs.MoveNext())
-                {
-                    var art=intact?part.Art:Type(glyphs.GetTextElement());
-                    double advance=Math.Max(art.Advance,art.Width+3);
-                    layout.Add(new Part {Index=part.Index,Art=art,X=x+advance*.5});
-                    x+=advance+2;
-                    if(intact)break;
-                }
-            }
-            double scale=Fit(x,layout.Max(a=>a.Art.Height),648,99);
-            foreach(var p in layout)
-            {
-                p.Scale=scale;p.X=400+(p.X-x/2)*scale;
-                p.Width=p.Art.Width*scale;p.Height=p.Art.Height*scale;
-            }
+            if(a.ActiveWord<0 || b.ActiveWord<0 || a.End!=b.Start)return;
+            double radius=Math.Min(Window(a,false,half),Window(b,true,half));
+            if(radius<1 || Math.Abs(ms-b.Start)>radius)return;
+            outgoing=a;incoming=b;
+            Move=options.Camera==0?1+a.Number%3:options.Camera;
+            // A single smooth curve on both sides keeps velocity continuous.
+            double t=.5+.5*(ms-b.Start)/radius;
+            Travel=t*t*(3-2*t);
         }
 
         protected override void OnRender(DrawingContext dc)
         {
-            if(cue==null || hot<0 || layout.Count==0 || RenderSize.Width<=0 || RenderSize.Height<=0)return;
-            double fit=Math.Min(RenderSize.Width/W,RenderSize.Height/H);
-            dc.PushTransform(new TranslateTransform((RenderSize.Width-W*fit)/2,(RenderSize.Height-H*fit)/2));
+            if(current.ActiveWord<0 || current.Scene==0 || ActualWidth<=0 || ActualHeight<=0)return;
+            double fit=Math.Min(ActualWidth/KineticShot.W,ActualHeight/KineticShot.H);
+            dc.PushTransform(new TranslateTransform((ActualWidth-KineticShot.W*fit)/2,(ActualHeight-KineticShot.H*fit)/2));
             dc.PushTransform(new ScaleTransform(fit,fit));
-            dc.PushOpacity(1-exit);
-            if(options.KineticBacking)
-                dc.DrawRoundedRectangle(backing,null,new Rect(6,9,788,262),26,26);
-            if(Scene==2)Poster(dc);
-            else if(Scene==3)Cutout(dc);
-            else Cascade(dc);
-            dc.Pop();dc.Pop();dc.Pop();
-        }
-
-        // Ink is centered on its own bounds so pivots stay attached to the word.
-        void Draw(DrawingContext dc,Shape art,double x,double y,double scale,Brush fill,double opacity=1,
-            double rotation=0,double outline=0,double stretch=1)
-        {
-            if(opacity<=.002 || scale<=0)return;
-            var matrix=Matrix.Identity;
-            matrix.Scale(scale,scale*stretch);matrix.Rotate(rotation);matrix.Translate(x,y);
-            dc.PushTransform(new MatrixTransform(matrix));dc.PushOpacity(Clamp(opacity));
-            if(outline>0)dc.DrawGeometry(null,new Pen(fill,outline/scale){LineJoin=PenLineJoin.Round},art.Path);
+            if(options.KineticBacking)dc.DrawRoundedRectangle(backing,null,new Rect(6,9,788,262),26,26);
+            if(Move==0)current.DrawScene(dc);
             else
             {
-                if(options.Shadow)
+                double t=Travel;
+                double bend=Math.Sin(Math.PI*t);
+                double dir=(outgoing.Number&1)==0?1:-1;
+                double power=options.Energy/100.0;
+                if(Move==1)
                 {
-                    dc.PushTransform(new TranslateTransform(1.5/scale,3/scale));
-                    dc.DrawGeometry(Shade,new Pen(Shade,3/scale){LineJoin=PenLineJoin.Round},art.Path);dc.Pop();
+                    // The next type plane approaches from behind the current word.
+                    // Zoom about its ink, then pass the departing strokes at the edges.
+                    var pivot=outgoing.Focus;
+                    double depth=1.7+.75*power;
+                    double near=Math.Exp(depth*t),far=Math.Exp(depth*(t-1));
+                    double roll=dir*power*bend*10;
+                    double x=(400-pivot.X)*(near-1);
+                    double y=(140-pivot.Y)*(near-1);
+                    Layer(dc,outgoing,x,y,near,roll,1-Lettering.Ease((t-.18)/.56));
+                    Layer(dc,incoming,dir*(1-t)*38,0,far,roll,Lettering.Ease(t/.51));
                 }
-                dc.DrawGeometry(fill,null,art.Path);
+                else if(Move==2)
+                {
+                    double scale=1-.31*bend;
+                    double roll=dir*power*9*bend;
+                    double lift=power*32*Math.Sin(2*Math.PI*t);
+                    Layer(dc,outgoing,-dir*690*t*scale,lift-35*t,scale,roll,1-Lettering.Ease((t-.62)/.38));
+                    Layer(dc,incoming,dir*690*(1-t)*scale,lift+35*(1-t),scale,roll,Lettering.Ease(t/.38));
+                }
+                else
+                {
+                    // Rotate around a shared point below the words, like a page
+                    // of type fixed to the rim of a wheel.
+                    double scale=1-.55*bend;
+                    Turn(dc,outgoing,dir*t,scale,1-Lettering.Ease((t-.52)/.48));
+                    Turn(dc,incoming,dir*(t-1),scale,Lettering.Ease(t/.48));
+                }
             }
             dc.Pop();dc.Pop();
         }
 
-        double WordPhase()
+        static void Turn(DrawingContext dc,KineticShot shot,double step,double scale,double opacity)
         {
-            return Clamp((now-wordStart)/Math.Max(1.0,Math.Min(options.Pace,Math.Max(1,wordEnd-wordStart)*.8)));
+            double a=step*Math.PI*.5;
+            Layer(dc,shot,-Math.Sin(a)*280,(1-Math.Cos(a))*45,scale,-step*90,opacity);
         }
 
-        void Poster(DrawingContext dc)
+        static void Layer(DrawingContext dc,KineticShot shot,double x,double y,double scale,double angle,double opacity)
         {
-            var art=layout[hot-first].Art;
-            double t=WordPhase(),a=Out(t),dir=(hot&1)==0?1:-1;
-            double hit=Math.Sin(Math.PI*t)*(1-t)*energy;
-            double zoom=1-.44*(1-a)*energy+.14*hit+.035*phase;
-            double scale=Fit(art.Width,art.Height,565,134)*zoom;
-            double y=153+energy*(1-a)*79-15*hit-26*exit;
-            double x=400+dir*energy*((1-a)*125-14*hit+9*(phase-.5));
-            double tilt=energy*(-4+dir*(1-a)*23+phase*3);
-            Brush accent=Accent(hot);
-            // A pair of delayed contour prints peels away on each hit.
-            for(int n=2;n>=1;n--)
-            {
-                double lag=1-Out(t/(1+.38*n));
-                double offset=n*energy*(10+lag*26);
-                Draw(dc,art,x+dir*offset,y+offset*.85,scale,accent,.46/n,tilt+dir*lag*9,2.4);
-            }
-            if(hot>first && t<.68)
-            {
-                var prior=layout[hot-first-1].Art;
-                double u=Ease(t/.68);
-                Draw(dc,prior,400-dir*210*u,153-100*u,Fit(prior.Width,prior.Height,565,134)*(1-.45*u),
-                    Paper,1-u,-4-dir*u*16,2);
-            }
-            Draw(dc,art,x,y,scale,accent,.14+.86*Ease(t*3),tilt);
-            double underline=Math.Min(585,art.Width*scale+24)*Out(t*1.45);
-            dc.PushTransform(new RotateTransform(tilt,x,y));
-            dc.DrawRectangle(Paper,null,new Rect(x-underline*.5,y+art.Height*scale*.5+9,underline,4));
-            dc.Pop();
-            if(layout.Count>1)
-                Draw(dc,context,400,33-16*exit,Fit(context.Width,context.Height,656,24),Paper,.94);
-        }
-
-        void Cutout(DrawingContext dc)
-        {
-            double entering=Clamp((now-pageStart)/inTime);
-            double tilt=energy*(-3.6+phase*5.5);
-            dc.PushTransform(new RotateTransform(tilt,400,140));
-            foreach(var p in layout)
-            {
-                double order=(p.Index-first)/(double)Math.Max(1,layout.Count-1);
-                double f=Out((entering-order*.40)/.60);
-                double dir=p.Y>140?-1:1;
-                double x=p.X+dir*energy*(1-f)*145;
-                double y=p.Y+dir*energy*exit*70;
-                var accent=Accent(p.Index);
-                double t=WordPhase();
-                double wipe=p.Index<hot?1:p.Index==hot?Out(t*1.7):0;
-                double h=Math.Min(105,p.Height+17),w=p.Width+13;
-                double u=p.Index==hot?1-Ease((t-.5)*2):0;
-                if(p.Index==hot)
-                {
-                    double width=w*wipe;
-                    dc.DrawRectangle(accent,null,new Rect(x-w/2,y-h/2,width,h));
-                }
-                // Once the shutter locks, draw the complete outline without slice seams.
-                if(f==1 && (p.Index!=hot || wipe==1))
-                {
-                    Draw(dc,p.Art,x,y,p.Scale,p.Index==hot?Ink:p.Index<hot?accent:Paper);
-                    continue;
-                }
-                // Horizontal shutters arrive from opposite sides, then lock together.
-                for(int band=0;band<3;band++)
-                {
-                    double shift=(band==1?1:-1)*energy*dir*((1-f)*67+u*(1-wipe)*18);
-                    double slice=(p.Height+14)/3;
-                    dc.PushClip(new RectangleGeometry(new Rect(x-w/2-6,y-1.5*slice+band*slice,w+12,slice+.6)));
-                    Draw(dc,p.Art,x+shift,y,p.Scale,p.Index<hot?accent:Paper,.14+.86*f);
-                    if(p.Index==hot)
-                    {
-                        dc.PushClip(new RectangleGeometry(new Rect(x-w/2,y-h/2,w*wipe,h)));
-                        Draw(dc,p.Art,x+shift,y,p.Scale,Ink);
-                        dc.Pop();
-                    }
-                    dc.Pop();
-                }
-            }
-            dc.Pop();
-        }
-
-        void Cascade(DrawingContext dc)
-        {
-            double enter=Clamp((now-pageStart)/inTime);
-            double beat=Ease(WordPhase());
-            double drift=phase*Math.PI*2;
-            for(int i=0;i<layout.Count;i++)
-            {
-                var p=layout[i];
-                double q=(i+.5)/layout.Count;
-                double a=Out((enter-q*.60)/.40);
-                double origin=(i%2==0?-1:1);
-                double trail=(1-a)*energy;
-                double arc=Math.Sin(q*4.1+drift);
-                double focus=p.Index==hot?beat:p.Index==hot-1?1-beat:0;
-                double wave=energy*(arc*14-20*focus);
-                double x=p.X+(q-.5)*trail*210+Math.Sin(q*Math.PI)*energy*exit*68;
-                double y=146+wave+origin*trail*122-45*exit;
-                double roll=energy*(Math.Cos(q*4.1+drift)*5+origin*(1-a)*73-22*exit);
-                double scale=p.Scale*(.5+.5*a);
-                Brush accent=Accent(p.Index);
-                double alpha=.18+.82*Ease(a);
-                if(trail>.03)Draw(dc,p.Art,x,y+origin*trail*32,scale,accent,alpha*.6,roll,1.6);
-                Draw(dc,p.Art,x,y,scale,Paper,alpha,roll);
-                if(focus>.001)
-                {
-                    Draw(dc,p.Art,x,y,scale,accent,alpha*focus,roll);
-                    dc.PushOpacity(focus*.9);
-                    dc.DrawRoundedRectangle(accent,null,new Rect(x-p.Width*.5,y+p.Height*.5+11,p.Width,3),1.5,1.5);
-                    dc.Pop();
-                }
-            }
+            if(opacity<.001)return;
+            var transform=Matrix.Identity;
+            transform.Translate(-400,-140);
+            transform.Scale(scale,scale);
+            transform.Rotate(angle);
+            transform.Translate(400+x,140+y);
+            dc.PushTransform(new MatrixTransform(transform));
+            dc.PushOpacity(opacity);shot.DrawScene(dc);
+            dc.Pop();dc.Pop();
         }
     }
 }
