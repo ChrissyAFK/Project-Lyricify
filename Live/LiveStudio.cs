@@ -47,7 +47,7 @@ namespace Lyricify
                 Width=465,Background=panel,Foreground=ink,SizeToContent=SizeToContent.Height,ResizeMode=ResizeMode.NoResize };
             var body=new StackPanel { Margin=new Thickness(26) };
             body.Children.Add(Label("Follow Spotify desktop",22,ink,true));
-            var text=Label("Lyricify Live reads the Spotify desktop track and playback clock from Windows. For each new song, it sends the title and artist to LRCLIB to find timed lyrics.\n\nNo audio, account token or screen data is sent. Matches stay in memory until you stop. Imported lyrics take priority.",14,soft);
+            var text=Label("Lyricify Live reads the Spotify desktop track and playback clock from Windows. If no local lyrics are linked, it sends the title and artist to LRCLIB to find timed lyrics.\n\nDirector can use Spotify’s Windows volume meter for beat sync. Audio, screen colors and account tokens stay off the network. Online matches stay in memory until you stop.",14,soft);
             text.TextWrapping=TextWrapping.Wrap;text.LineHeight=21;text.Margin=new Thickness(0,12,0,14);
             body.Children.Add(text);
             var ok=Btn("Start live lyrics",()=>dialog.DialogResult=true,accent);ok.Foreground=dark;

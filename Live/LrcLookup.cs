@@ -29,7 +29,7 @@ namespace Lyricify
             http=new HttpClient(handler??new HttpClientHandler {AllowAutoRedirect=false,AutomaticDecompression=DecompressionMethods.GZip});
             http.Timeout=TimeSpan.FromSeconds(10);
             http.MaxResponseContentBufferSize=4*1024*1024;
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("LyricifyLive/0.2 (Windows desktop)");
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("LyricifyLive/"+Release.Version+" (+https://github.com/ChrissyAFK/Project-Lyricify)");
         }
 
         static string Key(string s)

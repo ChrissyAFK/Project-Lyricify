@@ -1,4 +1,12 @@
 bin/
+dist/
+*.dat
+settings.json
+.env
+.env.*
+*.pfx
+*.p12
+*.key
 obj/
 .vs/
 *.user

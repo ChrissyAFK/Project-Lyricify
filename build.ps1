@@ -1,4 +1,4 @@
-param([switch]$Test,[switch]$PreviewMotion)
+param([switch]$Test,[switch]$PreviewMotion,[switch]$Showcase)
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $framework = Join-Path $env:windir 'Microsoft.NET\Framework64\v4.0.30319'
@@ -7,11 +7,18 @@ New-Item -ItemType Directory -Force -Path bin | Out-Null
 New-Item -ItemType Directory -Force -Path bin\Fonts | Out-Null
 Copy-Item -Path Fonts\*.ttf,Fonts\*-OFL.txt -Destination bin\Fonts
 $flags = @('/nologo','/optimize+','/platform:x64','/utf8output','/codepage:65001','/reference:System.Xaml.dll','/reference:System.Web.Extensions.dll','/reference:System.Web.dll','/reference:System.Net.Http.dll','/reference:System.Drawing.dll','/reference:System.Windows.Forms.dll','/reference:System.Security.dll','/resource:Theme.xaml','/win32manifest:app.manifest')
-& "$framework\csc.exe" @flags @refs /target:winexe /out:bin\Lyricify.exe *.cs
-if ($LASTEXITCODE) { throw 'Build failed' }
 $shared = Get-ChildItem -File -Filter '*.cs' | Where-Object { $_.Name -notin 'Spotify.cs','SpotifyStudio.cs' } | ForEach-Object { $_.Name }
 $liveRefs = @("/reference:$framework\System.Runtime.dll","/reference:$framework\System.Runtime.InteropServices.WindowsRuntime.dll",
     "/reference:$env:windir\System32\WinMetadata\Windows.Media.winmd","/reference:$env:windir\System32\WinMetadata\Windows.Foundation.winmd")
+if ($Showcase) {
+    & "$framework\csc.exe" @flags @refs @liveRefs /target:exe /out:bin\Showcase.exe /main:Lyricify.Showcase @shared Live\*.cs tools\Showcase.cs
+    if ($LASTEXITCODE) { throw 'Showcase build failed' }
+    & .\bin\Showcase.exe
+    if ($LASTEXITCODE) { throw 'Showcase render failed' }
+}
+$flags += '/win32icon:assets\Lyricify.ico'
+& "$framework\csc.exe" @flags @refs /target:winexe /out:bin\Lyricify.exe *.cs
+if ($LASTEXITCODE) { throw 'Build failed' }
 & "$framework\csc.exe" @flags @refs @liveRefs /target:winexe /out:bin\LyricifyLive.exe @shared Live\*.cs
 if ($LASTEXITCODE) { throw 'Live build failed' }
 if ($PreviewMotion) {

@@ -75,7 +75,7 @@ namespace Lyricify
             catch { s=new Settings(); }
             if (s==null || s.Palette<0 || s.Palette>=Settings.Colors.Length || s.Mode<0 || s.Mode>2 || s.Position<0 || s.Position>8 || s.Size<18 || s.Size>84) s=new Settings();
             ValidateEffects();
-            Title=AppTitle;
+            Title=AppTitle+" v"+Release.Version;
             Background=dark; Foreground=ink; FontFamily=new FontFamily("Segoe UI"); FontSize=14;
             Width=Math.Min(SystemParameters.WorkArea.Width,1080);
             Height=Math.Min(SystemParameters.WorkArea.Height,768);
