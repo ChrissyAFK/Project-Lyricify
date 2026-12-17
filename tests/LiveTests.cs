@@ -101,6 +101,13 @@ namespace Lyricify
             Check(panel!=null && panel.Current==0,"Live inferred first word");
             track.Position=3850;ui.Follow(track);
             Check(panel.Current==1 && mock.Calls==1,"Live inferred next word");
+            Find<Button>(ui,b=>b.Content as string=="Kinetic").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Find<Button>(ui,b=>System.Windows.Automation.AutomationProperties.GetName(b)=="Director").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(hud.Stage.IsVisible && hud.Stage.ActiveWord==1,"Live kinetic lyrics");
+            track.Position=5300;ui.Follow(track);
+            Check(hud.Stage.Scene==3 && mock.Calls==1,"Live scene follows seeks without lookup");
+            Find<Button>(ui,b=>b.Content as string=="Classic").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Find<Button>(ui,b=>b.Content as string=="Effects").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             foreach(string name in new[]{"Line","Off","Solid"})
                 Find<Button>(ui,b=>name.Equals(b.Content)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             media.Track=null;ui.Follow(null);

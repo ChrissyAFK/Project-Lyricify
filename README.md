@@ -1,5 +1,22 @@
 # Lyricify
 
+## Kinetic typography on the desktop overlay
+
+Open **Kinetic** in either edition, choose **Director** and click **Show overlay**. Use the silent demo to try it immediately. The studio preview keeps your regular lyric style. Kinetic scenes replace the desktop captions in Focus and Stack while timed lyrics are available. Player mode and the fallback player stay unchanged. **Classic** restores the normal layout and effects.
+
+| Treatment | What you see |
+| --- | --- |
+| Director | Cycles through the three treatments on successive lyric lines, skipping blank cues. |
+| Impact | A single oversized word pivots into place with trailing outlines, a moving underline and a smaller phrase for context. |
+| Cutout | Staggered horizontal masks assemble two balanced rows. A color wipe inverts the active word. |
+| Cascade | Letters fly in from alternating directions and settle onto a moving curve. The current word lifts and changes color. |
+
+**Movement** controls the distance and rotation. **Entrance** sets the transition length, which shortens for fast cues. **Use preset fonts** selects display fonts for each treatment. Turn it off to use your chosen family and letter case. Explicit regional font selections remain available under **Fonts**. **Use lyric backdrop** applies the opacity set in Lyrics.
+
+Use **Lyrics** to resize the composition, **Effects** for colors and gradients, and **Placement** for the screen anchor and shadow. The kinetic renderer handles its own layout and motion. It uses the same playback clock, timestamp offsets, word markers and estimated timings as the regular captions. Longer lines are shown in shorter phrases. Blank cues clear the overlay.
+
+The renderer builds vector outlines locally with WPF. It uses per-word pivots, staggered selectors and independent character transforms inspired by [After Effects text animators](https://helpx.adobe.com/after-effects/desktop/animating-text/text-animation/animating-text.html). No After Effects installation, game plug-in or video background is required. Run `./build.ps1 -PreviewMotion` to render a silent sample to `bin/kinetic.gif`.
+
 ## Live lyrics from Spotify desktop playback
 
 1. Run **`bin\LyricifyLive.exe`** on Windows 10 version 1809 or later. Start a song in the Spotify desktop app.

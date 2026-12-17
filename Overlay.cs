@@ -17,6 +17,8 @@ namespace Lyricify
         public int ScriptOverride;
         public int[] ScriptFonts = new int[3];
         public int Delivery, Motion=5, Fill, Direction, Emphasis=120, Transition=320, Strength=100;
+        public int Kinetic, Energy=90, Pace=380;
+        public bool ArtFonts=true, KineticBacking;
         public string[] Stops = {"#65F2FF","#B89AFF","#FF92CB"};
         public static readonly string[] Colors = {"#FFFFFF","#D2BCFF","#80E9FB","#8FF5C1","#FFDA8B","#FF9EBA"};
     }
@@ -188,6 +190,31 @@ namespace Lyricify
     internal sealed class Overlay : Window
     {
         public readonly Caption Text = new Caption();
+        internal readonly KineticStage Stage=new KineticStage {Visibility=Visibility.Collapsed};
+
+        public void StyleText(Settings s,Brush color)
+        {
+            Text.StyleText(s,color);
+            Stage.Configure(s,color);
+        }
+
+        public void Recolor(Settings s,Brush color)
+        {
+            Text.Recolor(s,color);
+            Stage.Recolor(s,color);
+        }
+
+        public void Draw(Settings s,Lyrics lyrics,long now,long duration,string title,string artist,string label)
+        {
+            bool kinetic=s.Kinetic>0 && s.Mode!=2 && lyrics!=null;
+            if(kinetic!=(Stage.Visibility==Visibility.Visible))
+            {
+                Stage.Visibility=kinetic?Visibility.Visible:Visibility.Collapsed;
+                Text.Visibility=kinetic?Visibility.Collapsed:Visibility.Visible;
+            }
+            if(kinetic)Stage.Seek(lyrics,now+s.Offset,duration);
+            else Text.Update(s,lyrics,now,duration,title,artist,label);
+        }
         public Overlay()
         {
             WindowStyle=WindowStyle.None;
@@ -198,7 +225,9 @@ namespace Lyricify
             Focusable=false;
             IsHitTestVisible=false;
             Background=Brushes.Transparent;
-            Content=Text;
+            var layer=new Grid { ClipToBounds=true };
+            layer.Children.Add(Text);layer.Children.Add(Stage);
+            Content=layer;
             Width=1; Height=1;
             SourceInitialized += delegate {
                 var hwnd=new WindowInteropHelper(this).Handle;
@@ -223,6 +252,10 @@ namespace Lyricify
             Text.HorizontalAlignment=(HorizontalAlignment)col;
             Text.VerticalAlignment=(VerticalAlignment)row;
             Text.MaxWidth=width;
+            Stage.HorizontalAlignment=(HorizontalAlignment)col;
+            Stage.VerticalAlignment=(VerticalAlignment)row;
+            Stage.Width=Math.Min(width,s.Size*19);
+            Stage.Height=Math.Min(maxHeight,Stage.Width*.35);
             Native.SetWindowPos(h,new IntPtr(-1),b.Left+x,b.Top+y,ww,hh,0x0010);
         }
     }

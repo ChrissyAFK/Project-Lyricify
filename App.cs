@@ -141,7 +141,7 @@ namespace Lyricify
             if(!reposition)
             {
                 preview.Recolor(s,color);
-                if(overlay!=null)overlay.Text.Recolor(s,color);
+                if(overlay!=null)overlay.Recolor(s,color);
                 return;
             }
             RefreshEffects();
@@ -161,7 +161,7 @@ namespace Lyricify
             preview.Margin=new Thickness(placing?Math.Min(70,s.Inset*.5):0);
             if(overlay!=null)
             {
-                overlay.Text.StyleText(s,color);
+                overlay.StyleText(s,color);
                 if(reposition && overlay.IsVisible) overlay.Place(s,Display);
             }
         }
@@ -178,7 +178,7 @@ namespace Lyricify
             {
                 overlay=new Overlay();
                 // Show() may synchronously trigger a rendering pass during HWND creation.
-                overlay.Text.StyleText(s,ColorOf(Settings.Colors[s.Palette]));
+                overlay.StyleText(s,ColorOf(Settings.Colors[s.Palette]));
             }
             if(overlay.IsVisible){overlay.Hide();sample=null;}
             else overlay.Show();
@@ -208,7 +208,7 @@ namespace Lyricify
             if(WindowState!=WindowState.Minimized)
                 preview.Update(s,lyrics,now,clock.Duration,title,artist,label);
             if(overlay!=null && overlay.IsVisible)
-                overlay.Text.Update(s,lyrics,now,clock.Duration,title,artist,label);
+                overlay.Draw(s,lyrics,now,clock.Duration,title,artist,label);
         }
         static readonly string RemoteLabel=SourceName.ToUpperInvariant();
 
@@ -217,7 +217,8 @@ namespace Lyricify
             updating=true;
             bool visible=(IsVisible && WindowState!=WindowState.Minimized) || (overlay!=null && overlay.IsVisible);
             SetRendering(!closing && visible && clock.Playing && clock.Now<clock.Duration
-                && lyrics!=null && s.Mode!=2 && (s.Motion!=0 || s.Delivery!=0));
+                && lyrics!=null && s.Mode!=2 && (s.Motion!=0 || s.Delivery!=0 ||
+                    (s.Kinetic!=0 && overlay!=null && overlay.IsVisible)));
             bool remote=session!=null;
             song.Text=title; by.Text=artist;
             elapsed.Text=Time(clock.Now);end.Text=Time(clock.Duration);

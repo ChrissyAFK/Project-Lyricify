@@ -69,8 +69,42 @@ namespace Lyricify
                 var indexed=new FormatConvertedBitmap(image,PixelFormats.Indexed8,colors,0);
                 gif.Frames.Add(BitmapFrame.Create(indexed));
             }
+            SaveLoop(gif,"bin/motion.gif");
+            int slot=palette.Count;
+            foreach(string hex in new[]{"#FFFDF9","#10101B","#D4D2D1","#928F92","#6D696F","#48464E","#FAE6F1","#E1F7FF"})
+                palette[--slot]=Paint(hex).Color;
+            KineticPreview(new BitmapPalette(palette));
+        }
+
+        static void KineticPreview(BitmapPalette colors)
+        {
+            const int width=680,height=238;
+            var stage=new KineticStage {Width=width,Height=height};
+            var surface=new Border {Width=width,Height=height,Child=stage,Background=Paint("#151520")};
+            var s=new Settings {Kinetic=1,Fill=2,Energy=100,Pace=460,Shadow=false};
+            stage.Configure(s,Paint("#B89AFF"));
+            var lyrics=new Lyrics("[00:00]<00:00>Into <00:00.67>the <00:01.10>afterglow\n"+
+                "[00:02.40]<00:02.40>Catch <00:03.15>the <00:03.60>last <00:04.13>light\n"+
+                "[00:05.00]<00:05.00>Over <00:05.84>the <00:06.35>horizon\n[00:07.60]");
+            var gif=new GifBitmapEncoder();
+            for(int n=0;n<190;n++)
+            {
+                int t=(n*40+1660)%7600;
+                stage.Seek(lyrics,t,7600);
+                surface.Measure(new Size(width,height));
+                surface.Arrange(new Rect(0,0,width,height));surface.UpdateLayout();
+                var image=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);
+                image.Render(surface);
+                var indexed=new FormatConvertedBitmap(image,PixelFormats.Indexed8,colors,0);
+                gif.Frames.Add(BitmapFrame.Create(indexed));
+            }
+            SaveLoop(gif,"bin/kinetic.gif");
+        }
+
+        static void SaveLoop(GifBitmapEncoder gif,string path)
+        {
             using(var data=new MemoryStream())
-            using(var file=File.Create("bin/motion.gif"))
+            using(var file=File.Create(path))
             {
                 gif.Save(data);
                 var bytes=data.ToArray();

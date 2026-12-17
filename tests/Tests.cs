@@ -209,6 +209,45 @@ namespace Lyricify
             Click(studio,"Line");Click(studio,"Off");Click(studio,"Lyrics");
         }
 
+        static void TestKinetic(Studio studio,string folder)
+        {
+            string file=Path.Combine(folder,"Midnight.lrc");
+            File.WriteAllText(file,"[00:00]<00:00>Keep <00:00.75>the <00:01.25>light\n[00:03]霓虹照亮夜空\n[00:06]星明かりの街\n[00:09]\n[00:10]A B C D E F G H I J K L M N O\n[00:16]");
+            studio.LoadFile(file);
+            Find<Button>(studio).First(b=>b.ToolTip as string=="Pause preview").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var seek=Find<Slider>(studio).First(x=>x.Width==458);
+            seek.Value=1910;Click(studio,"Kinetic");
+            Action<string> choose=name=>Find<Button>(studio).First(b=>System.Windows.Automation.AutomationProperties.GetName(b)==name)
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            choose("Director");studio.Toggle();
+            var hud=Application.Current.Windows.OfType<Overlay>().Single();
+            var stage=hud.Stage;
+            Capture(studio,"kinetic-controls");Capture(hud,"kinetic-impact");
+            Check(stage.IsVisible && !hud.Text.IsVisible && !Find<KineticStage>(studio).Any(),"Overlay-only renderer");
+            Check(stage.Scene==2 && stage.ActiveWord==2,"Timed impact word");
+            int count=stage.ShapeCount;
+            seek.Value=2130;
+            Check(stage.ShapeCount==count,"Cached geometry");
+            seek.Value=4630;Capture(hud,"kinetic-cutout");
+            Check(stage.Scene==3 && stage.ActiveWord==3,"Cutout unspaced Han");
+            seek.Value=7350;Capture(hud,"kinetic-cascade");
+            Check(stage.Scene==4 && stage.ActiveWord>=1,"Cascade Japanese");
+            seek.Value=9400;
+            Check(stage.ShapeCount==0,"Clear lyric gaps");
+            seek.Value=15550;
+            Check(stage.LastWord==15 && stage.FirstWord>0,"Long line paging");
+            Check(stage.Scene==2,"Instrumental gaps do not skip a scene");
+            seek.Value=820;
+            Check(stage.Scene==2 && stage.ActiveWord==1 && stage.FirstWord==0,"Backward seek");
+            choose("Cutout");Check(stage.Scene==3,"Manual selection");
+            choose("Cascade");Check(stage.Scene==4,"Manual cascade");
+            Click(studio,"Lyrics");Click(studio,"Player");
+            Check(!stage.IsVisible && hud.Text.IsVisible,"Keep player mode");
+            Click(studio,"Stack");Click(studio,"Kinetic");Click(studio,"Classic");
+            Check(!stage.IsVisible && hud.Text.IsVisible,"Restore original caption");
+            Click(studio,"Lyrics");studio.Toggle();File.Delete(file);
+        }
+
         static void TestScripts(Studio studio,string folder)
         {
             Check(EastAsian.Detect("夏の終わり")==Script.Japanese,"Japanese kana");
@@ -352,6 +391,7 @@ namespace Lyricify
                 studio.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{}));
                 Capture(studio,"preview");
                 TestDisplayClock(studio);
+                TestKinetic(studio,temp);
                 TestScripts(studio,temp);
                 TestEffects(studio,temp);
                 Click(studio,"Placement");

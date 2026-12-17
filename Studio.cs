@@ -216,14 +216,18 @@ namespace Lyricify
             var stack=new StackPanel();
             var effects=EffectsPanel();
             var scripts=ScriptPanel();
-            stack.Children.Add(Choices(new[]{"Lyrics","Fonts","Effects","Placement"},0,i=>{
-                placing=i==3;
+            var kinetic=KineticPanel();
+            var tabs=Choices(new[]{"Lyrics","Fonts","Effects","Kinetic","Placement"},0,i=>{
+                placing=i==4;
+                kinetic.Visibility=i==3?Visibility.Visible:Visibility.Collapsed;
                 scripts.Visibility=i==1?Visibility.Visible:Visibility.Collapsed;
                 effects.Visibility=i==2?Visibility.Visible:Visibility.Collapsed;
                 lyricsTab.Visibility=i==0?Visibility.Visible:Visibility.Collapsed;
                 placementTab.Visibility=placing?Visibility.Visible:Visibility.Collapsed;
-            }));
-            stack.Children.Add(lyricsTab);stack.Children.Add(scripts);stack.Children.Add(effects);stack.Children.Add(placementTab);
+            });
+            foreach(Button tab in ((Panel)tabs.Child).Children)tab.FontSize=12;
+            stack.Children.Add(tabs);
+            stack.Children.Add(lyricsTab);stack.Children.Add(scripts);stack.Children.Add(effects);stack.Children.Add(kinetic);stack.Children.Add(placementTab);
             placementTab.Visibility=Visibility.Collapsed;
             lyricsTab.Children.Add(Pair(Label("Display mode",14,null,true),Label(""),43));
             lyricsTab.Children.Add(Choices(new[]{"Focus","Stack","Player"},s.Mode,i=>s.Mode=i));

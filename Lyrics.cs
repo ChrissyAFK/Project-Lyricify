@@ -13,6 +13,7 @@ namespace Lyricify
         public Word[] Words;
         public bool Timed;
         public Script Script;
+        public int PhraseNumber;
 
         internal int WordAt(long ms,long end,out long start)
         {
@@ -120,6 +121,8 @@ namespace Lyricify
                     if(lines.Length<=1)return lines.FirstOrDefault()??g.First();
                     return ParseCue(string.Join("  /  ",lines.Select(c=>c.Text)),g.Key,g.Key);
                 }).ToArray();
+            int phrase=0;
+            foreach(var cue in Lines)if(cue.Words.Length>0)cue.PhraseNumber=phrase++;
             var context=EastAsian.Context(Lines);
             if(context!=Script.Other)
                 foreach(var cue in Lines)
