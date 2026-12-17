@@ -1,0 +1,26 @@
+LYRICIFY v0.1  /  Windows x64
+
+Requires Windows 10 version 1809 or later, or Windows 11, and .NET Framework 4.8.
+Extract the entire ZIP. Leave Fonts beside both executables.
+
+TRY IT OFFLINE
+Open LyricifyLive.exe. Choose Kinetic > Director and click Show overlay.
+The demo is silent. Press Ctrl + Alt + L to hide or show the lyrics.
+
+FOLLOW SPOTIFY DESKTOP
+1. Start a track in Spotify desktop on this PC.
+2. Select Enable live lyrics, then Start live lyrics.
+3. Choose a position under Placement. Use a windowed or borderless game.
+4. Minimize Lyricify to keep it running. Closing the window exits the app.
+
+Live uses Windows playback information. If no local lyrics are linked, it
+sends the title and artist to LRCLIB. If a match is missing or incorrect,
+try Import LRC or Time lyrics. Use lyrics you have permission to display.
+
+Lyricify.exe is an optional edition for a Spotify Web API client ID and
+local lyrics. Run only one app at a time so the shortcut stays available.
+
+GUIDE.md                 Setup, timing, appearance and troubleshooting
+PRIVACY.md               Network requests, local settings and removal
+RELEASE-NOTES.md         Highlights and known limitations
+THIRD_PARTY_NOTICES.md   Bundled font credits and licenses
